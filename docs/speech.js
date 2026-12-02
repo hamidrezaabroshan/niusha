@@ -6,53 +6,94 @@ const LIVE_SOCKET = 'wss://generativelanguage.googleapis.com/ws/google.ai.genera
 
 export function browserCaptions(language, callbacks, signal) {
   if (!Recognition) throw new Error('recognition_missing');
+  signal.throwIfAborted();
   const recognition = new Recognition();
   recognition.lang = language;
   recognition.continuous = true;
   recognition.interimResults = true;
-  let restart;
-  let stopping = false;
-  const stop = () => {
-    stopping = true;
-    clearTimeout(restart);
-    recognition.abort();
+  let timer;
+  let active = false;
+  let finishing = false;
+  let finalCount = 0;
+  let pending = '';
+  let failures = 0;
+  let retryDelay = 0;
+
+  function flush() {
+    if (pending) callbacks.final(pending);
+    pending = '';
+    callbacks.interim('');
+  }
+
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer);
+    flush();
+    if (active) recognition.abort();
+  }, { once: true });
+
+  recognition.onstart = () => {
+    if (!signal.aborted && !finishing) callbacks.ready();
   };
-  signal.addEventListener('abort', stop, { once: true });
-  recognition.onstart = () => { if (!stopping) callbacks.ready(); };
-  recognition.onresult = event => {
-    if (stopping) return;
-    const interim = [];
-    for (let index = 0; index < event.results.length; index++) {
-      const result = event.results[index];
-      if (!result.isFinal) interim.push(result[0].transcript);
-      else if (index >= event.resultIndex) callbacks.final(result[0].transcript);
+  recognition.onresult = ({ results }) => {
+    if (signal.aborted) return;
+    failures = 0;
+    while (finalCount < results.length && results[finalCount].isFinal) {
+      callbacks.final(results[finalCount++][0].transcript);
     }
-    callbacks.interim(interim.join(' ').trim());
+    const interim = [];
+    for (let index = finalCount; index < results.length; index++) {
+      interim.push(results[index][0].transcript.trim());
+    }
+    pending = interim.join(' ').trim();
+    callbacks.interim(pending);
   };
-  recognition.onerror = event => {
-    if (stopping || event.error === 'no-speech') return;
+  recognition.onerror = ({ error }) => {
+    if (signal.aborted || finishing || error === 'no-speech') return;
+    if ((error === 'network' || error === 'aborted') && ++failures <= 3) {
+      retryDelay = 250 * 2 ** (failures - 1);
+      return;
+    }
     const errors = {
       'not-allowed': 'mic_permission',
       'service-not-allowed': 'mic_permission',
       'audio-capture': 'mic_missing',
       'language-not-supported': 'recognition_language',
     };
-    callbacks.error(errors[event.error] ?? 'recognition_failed');
+    callbacks.error(errors[error] ?? 'recognition_failed');
   };
   recognition.onend = () => {
-    if (stopping) return;
-    callbacks.interim('');
+    active = false;
+    if (signal.aborted) return;
+    flush();
+    if (finishing) {
+      callbacks.ended();
+      return;
+    }
     callbacks.connecting();
-    restart = setTimeout(start, 250);
+    timer = setTimeout(start, retryDelay);
+    retryDelay = 0;
   };
   function start() {
+    if (signal.aborted || finishing) return;
+    finalCount = 0;
     try {
       recognition.start();
+      active = true;
     } catch {
       callbacks.error('recognition_failed');
     }
   }
   start();
+
+  return () => {
+    if (finishing || signal.aborted) return;
+    finishing = true;
+    clearTimeout(timer);
+    if (!active) return callbacks.ended();
+    recognition.stop();
+    // Release the UI even if the service never acknowledges the stop.
+    timer = setTimeout(callbacks.ended, 2000);
+  };
 }
 
 export async function geminiCaptions(language, callbacks, signal) {

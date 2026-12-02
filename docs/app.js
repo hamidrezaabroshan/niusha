@@ -86,6 +86,7 @@ createApp({
     let recoveryDirty = false;
     let autosaveTimer;
     let listeningSession;
+    let finishBrowserCaptions;
     let simplifyRequest;
     let correctRequest;
     let lastManualLanguage = knownLanguage(settings.manualSpoken ?? settings.spoken);
@@ -131,8 +132,9 @@ createApp({
 
     function stopListening() {
       const session = listeningSession;
-      listeningSession = undefined;
       session?.abort();
+      listeningSession = undefined;
+      finishBrowserCaptions = undefined;
       listening.value = 'micOff';
       interim.value = '';
       detected.value = '';
@@ -140,15 +142,22 @@ createApp({
 
     async function toggleListening() {
       listeningError.value = '';
+      if (listeningSession && finishBrowserCaptions) {
+        listening.value = 'finishingCaptions';
+        finishBrowserCaptions();
+        return;
+      }
       if (listeningSession) {
         stopListening();
         return;
       }
       const session = new AbortController();
       listeningSession = session;
+      finishBrowserCaptions = undefined;
       listening.value = 'connecting';
       const current = action => value => { if (listeningSession === session) action(value); };
       const callbacks = {
+        ended: current(stopListening),
         ready: current(() => { listening.value = 'listening'; }),
         connecting: current(status => { listening.value = status ?? 'connecting'; }),
         interim: current(text => { scrollCaptions(); interim.value = text; }),
@@ -157,7 +166,7 @@ createApp({
         error: current(code => { stopListening(); listeningError.value = code; }),
       };
       try {
-        if (mode.value === 'browser') browserCaptions(spoken.value, callbacks, session.signal);
+        if (mode.value === 'browser') finishBrowserCaptions = browserCaptions(spoken.value, callbacks, session.signal);
         else if (mode.value === 'shenava') await shenavaCaptions(callbacks, session.signal);
         else {
           if (!keySaved.value) throw new Error('key_required');
