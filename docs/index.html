@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#eef4f2">
+  <title>نیوشا</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./vendor/vue-3.5.46.global.prod.js" defer></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div id="app"><p class="loading" role="status">در حال بارگذاری نیوشا…</p></div>
+  <noscript>برای استفاده از نیوشا، جاوااسکریپت را فعال کنید.</noscript>
+  <template id="interface">
+    <header class="site-header">
+      <div class="shell header-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <div><h1>{{ t('name') }}</h1><p>{{ t('tagline') }}</p></div>
+        </div>
+        <button type="button" class="button plain settings-button" @click="settingsDialog.showModal()">{{ t('settings') }}</button>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="mode-bar" aria-labelledby="mode-title">
+        <div class="mode-controls">
+          <h2 id="mode-title">{{ t('mode') }}</h2>
+          <div class="segmented" role="group" :aria-label="t('mode')">
+            <button type="button" :aria-pressed="mode === 'browser'" @click="chooseMode('browser')">{{ t('browser') }}</button>
+            <button type="button" :aria-pressed="mode === 'gemini'" @click="chooseMode('gemini')">{{ t('gemini') }}</button>
+          </div>
+        </div>
+        <p>{{ t(mode === 'browser' ? 'browserInfo' : 'geminiInfo') }}</p>
+      </section>
+
+      <div class="conversation">
+        <section class="panel caption-panel" aria-labelledby="caption-title">
+          <header class="panel-heading">
+            <div class="panel-icon caption-icon" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div><h2 id="caption-title">{{ t('captions') }}</h2><p>{{ t('captionHelp') }}</p></div>
+          </header>
+          <div class="panel-controls">
+            <label class="field">
+              <span>{{ t('spokenLanguage') }}</span>
+              <select v-model="spoken">
+                <option v-for="language in languages" :key="language" :value="language">{{ t(language) }}</option>
+                <option v-if="mode === 'gemini'" value="auto">{{ t('auto') }}</option>
+              </select>
+            </label>
+            <button type="button" class="button primary" :class="{ active: listening !== 'micOff' }"
+              :aria-label="t(listening === 'micOff' ? 'listen' : 'stopListen')" :aria-pressed="listening !== 'micOff'"
+              @click="toggleListening">
+              <span class="mic-icon" aria-hidden="true"></span>{{ t(listening === 'micOff' ? 'listen' : 'stopListen') }}
+            </button>
+          </div>
+          <div class="status" :class="{ 'status-on': listening === 'listening' }" role="status">
+            <span class="status-dot" aria-hidden="true"></span>{{ t(listening) }}
+            <span v-if="spoken === 'auto' && detected" class="detected">{{ t('detected') }} · {{ languageLabel(detected) }}</span>
+          </div>
+          <p v-if="listeningError || (mode === 'browser' && !browserRecognitionAvailable)" class="notice error" role="alert">
+            {{ t(listeningError || 'recognition_missing') }}
+          </p>
+          <div class="caption-log" ref="captionLog" role="log" tabindex="0" :aria-label="t('transcript')">
+            <div v-if="!captions.length && !interim" class="empty">
+              <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <strong>{{ t(listening === 'listening' ? 'emptyListening' : 'emptyCaptions') }}</strong>
+              <p v-if="listening === 'micOff'">{{ t('emptyHelp') }}</p>
+            </div>
+            <article v-for="turn in captions" :key="turn.id" class="caption-entry">
+              <p class="caption-text" dir="auto">{{ turn.text }}</p>
+              <template v-if="simplifyEnabled">
+                <div class="entry-actions">
+                  <template v-if="simplify.pending && simplify.id === turn.id">
+                    <button type="button" class="button compact" @click="cancelSimplification">{{ t('stopSimplify') }}</button>
+                    <span role="status">{{ t('simplifying') }}</span>
+                  </template>
+                  <button v-else type="button" class="button compact" @click="simplifyCaption(turn)">{{ t('simplify') }}</button>
+                </div>
+                <p v-if="simplify.id === turn.id && simplify.error" class="notice error" role="alert">{{ t(simplify.error) }}</p>
+                <div v-if="simplifiedCaptions.has(turn.id)" class="rewrite" role="status">
+                  <strong>{{ t('simplified') }}</strong><p dir="auto">{{ simplifiedCaptions.get(turn.id) }}</p>
+                </div>
+              </template>
+            </article>
+            <p v-if="interim" class="caption-text interim" dir="auto">{{ interim }}</p>
+          </div>
+        </section>
+
+        <section class="panel reply-panel" aria-labelledby="reply-title">
+          <header class="panel-heading">
+            <div class="panel-icon reply-icon" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div><h2 id="reply-title">{{ t('reply') }}</h2><p>{{ t('replyHelp') }}</p></div>
+          </header>
+          <div class="panel-controls">
+            <label class="field">
+              <span>{{ t('replyLanguage') }}</span>
+              <select v-model="replyLanguage">
+                <option v-for="language in languages" :key="language" :value="language">{{ t(language) }}</option>
+              </select>
+            </label>
+            <button type="button" class="button toggle-button" role="switch" :aria-label="t('liveSpeech')"
+              :aria-checked="liveSpeech" @click="toggleSpeech">
+              <span class="switch-track" aria-hidden="true"></span><span>{{ t('liveSpeech') }}</span>
+            </button>
+          </div>
+          <div class="status" :class="{ 'status-on': voiceStatus === 'reading' }" role="status">
+            <span class="status-dot" aria-hidden="true"></span>{{ t(voiceStatus) }}
+          </div>
+          <p v-if="speechError || (mode === 'browser' && !browserVoiceAvailable)" class="notice error" role="status">
+            {{ t(speechError || 'voice_missing') }}
+          </p>
+          <textarea ref="editor" :value="draft" :dir="draft ? 'auto' : (replyLanguage === 'fa-IR' ? 'rtl' : 'ltr')"
+            :lang="replyLanguage" :placeholder="t('placeholder')" :aria-label="t('reply')"
+            @input="input" @compositionstart="compositionStart" @compositionend="compositionEnd"></textarea>
+          <div class="reply-actions">
+            <button type="button" class="button primary reply-primary" :class="{ active: manualPending }"
+              :disabled="!draft.trim() && !manualPending" @click="readNow">
+              <span aria-hidden="true">{{ manualPending ? '■' : (locale === 'fa' ? '◂' : '▸') }}</span>
+              {{ t(manualPending ? 'stopRead' : 'read') }}
+            </button>
+            <button v-if="correctEnabled" type="button" class="button compact" :disabled="!draft.trim() && !correct.pending"
+              @click="correct.pending ? cancelCorrection() : correctReply()">{{ t(correct.pending ? 'stopCorrect' : 'correct') }}</button>
+            <span v-if="correct.pending" class="quiet" role="status">{{ t('correcting') }}</span>
+          </div>
+          <p v-if="correct.error" class="notice error" role="alert">{{ t(correct.error) }}</p>
+          <div v-if="correct.suggestion" class="rewrite">
+            <strong>{{ t('suggestion') }}</strong><p dir="auto">{{ correct.suggestion }}</p>
+            <button type="button" class="button compact" @click="applySuggestion">{{ t('apply') }}</button>
+          </div>
+          <div class="keyboard-section">
+            <div class="keyboard-heading">
+              <span>{{ t('keyboard') }}</span>
+              <button type="button" class="keyboard-toggle" :aria-expanded="keyboardVisible" aria-controls="keyboard"
+                @click="keyboardVisible = !keyboardVisible">{{ t(keyboardVisible ? 'hideKeyboard' : 'showKeyboard') }}</button>
+            </div>
+            <div v-show="keyboardVisible" id="keyboard" class="keyboard" dir="ltr"
+              :lang="replyLanguage" role="group" :aria-label="t('keyboard')" @mousedown.prevent>
+              <div v-for="(row, index) in keyboardRows" :key="index" class="key-row">
+                <button v-for="key in row" :key="key" type="button" class="key"
+                  :aria-label="key === '&#8204;' ? t('halfSpace') : key" @click="pressKey(key)">{{ key === '&#8204;' ? '‌◌' : key }}</button>
+                <button v-if="index === 3" class="key function-key" type="button" :aria-label="t('backspace')" @click="pressKey('Backspace')">⌫</button>
+              </div>
+              <div class="key-row key-tools" :lang="locale">
+                <button class="key function-key" type="button" :aria-label="t('shift')" :aria-pressed="alternativeKeys"
+                  @click="alternativeKeys = !alternativeKeys">{{ alternativeKeys ? '↶' : '⋯' }}</button>
+                <button v-if="replyLanguage === 'fa-IR'" class="key function-key" type="button" @click="pressKey('&#8204;')">{{ t('halfSpace') }}</button>
+                <button class="key space-key" type="button" @click="pressKey(' ')">{{ t('space') }}</button>
+                <button class="key function-key" type="button" :aria-label="t('enter')" @click="pressKey('\n')">↵</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <footer class="conversation-footer">
+        <div>
+          <p class="quiet" role="status"><span aria-hidden="true">◈</span> {{ t(recoveryStatus) }}</p>
+          <p v-if="saveStatus && saveStatus !== 'save_error'" class="save-message" role="status">{{ t(saveStatus) }}</p>
+          <p v-if="settingsError" class="notice error" role="status">{{ t(settingsError) }}</p>
+        </div>
+        <button type="button" class="button plain save-button" :disabled="!turns.length" @click="openSave">
+          <span aria-hidden="true">↓</span>{{ t('save') }}
+        </button>
+      </footer>
+    </main>
+
+    <dialog ref="settingsDialog" aria-labelledby="settings-title" @close="keyInput = ''">
+      <div class="dialog-body">
+        <div class="dialog-title"><h2 id="settings-title">{{ t('options') }}</h2>
+          <button type="button" class="button compact" @click="settingsDialog.close()">{{ t('close') }}</button>
+        </div>
+        <label class="field">
+          <span>{{ t('interface') }}</span>
+          <select v-model="locale"><option value="fa" lang="fa">فارسی</option><option value="en" lang="en">English</option></select>
+        </label>
+        <fieldset>
+          <legend>Gemini</legend>
+          <label class="check-row"><input type="checkbox" v-model="simplifyEnabled">{{ t('simplifySetting') }}</label>
+          <label class="check-row"><input type="checkbox" v-model="correctEnabled">{{ t('correctSetting') }}</label>
+          <p class="quiet">{{ t('textSharing') }}</p>
+        </fieldset>
+        <form @submit.prevent="updateKey()">
+          <label class="field">
+            <span>{{ t('keyLabel') }}</span>
+            <input type="password" v-model="keyInput" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" maxlength="512">
+          </label>
+          <p class="quiet">{{ t('keyHint') }}</p>
+          <div class="dialog-actions">
+            <button type="submit" class="button primary" :disabled="keyBusy || !keyInput.trim()">{{ t('saveKey') }}</button>
+            <button type="button" class="button plain" :disabled="keyBusy || !keySaved" @click="updateKey(true)">{{ t('forgetKey') }}</button>
+          </div>
+          <p v-if="keyStatus || keySaved" class="notice" role="status">{{ t(keyStatus || 'keySaved') }}</p>
+        </form>
+      </div>
+    </dialog>
+
+    <dialog ref="geminiDialog" aria-labelledby="gemini-title">
+      <div class="dialog-body">
+        <h2 id="gemini-title">{{ t('geminiTitle') }}</h2>
+        <p>{{ t('geminiInfo') }}</p>
+        <div class="dialog-actions">
+          <button type="button" class="button primary" @click="enableGemini">{{ t('geminiConsent') }}</button>
+          <button type="button" class="button plain" @click="geminiDialog.close()">{{ t('cancel') }}</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog ref="saveDialog" aria-labelledby="save-title" @cancel="saving && $event.preventDefault()">
+      <form class="dialog-body" @submit.prevent="exportConversation">
+        <h2 id="save-title">{{ t('save') }}</h2>
+        <label class="field"><span>{{ t('nameFile') }}</span>
+          <input type="text" v-model="fileName" dir="auto" maxlength="100" required autofocus>
+        </label>
+        <p class="quiet">{{ t(canPickFile ? 'chooseHint' : 'downloadHint') }}</p>
+        <p v-if="saveStatus === 'save_error'" class="notice error" role="alert">{{ t(saveStatus) }}</p>
+        <div class="dialog-actions">
+          <button class="button primary" type="submit" :disabled="saving || !fileName.trim()">{{ t(canPickFile ? 'chooseFile' : 'download') }}</button>
+          <button class="button plain" type="button" :disabled="saving" @click="saveDialog.close()">{{ t('cancel') }}</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog ref="recoveryDialog" aria-labelledby="recovery-title" @cancel.prevent>
+      <div class="dialog-body">
+        <h2 id="recovery-title">{{ t('recoverTitle') }}</h2><p>{{ t('recoverHelp') }}</p>
+        <div class="dialog-actions">
+          <button class="button primary" type="button" @click="resolveRecovery(true)">{{ t('restore') }}</button>
+          <button class="button plain" type="button" @click="resolveRecovery(false)">{{ t('startFresh') }}</button>
+        </div>
+      </div>
+    </dialog>
+  </template>
+</body>
+</html>

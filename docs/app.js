@@ -1,0 +1,590 @@
+import { AUTOSAVE_INTERVAL, DEFAULT_LANGUAGE, LANGUAGES, REWRITE_LIMIT } from './config.js';
+import { messages } from './i18n.js';
+import { geminiRequest } from './gemini.js';
+import { browserCaptions, browserRead, browserVoice, createGeminiPlayer, geminiCaptions, Recognition } from './speech.js';
+import { moveSpeechCursor, nextChunk, typingPause } from './speech-text.js';
+import { forgetKey, hasKey, loadRecovery, loadSettings, saveKey, saveRecovery, saveSettings } from './storage.js';
+
+const { computed, createApp, nextTick, onMounted, reactive, ref, watch } = globalThis.Vue;
+const keyboardLayouts = {
+  'fa-IR': [
+    ['ض ص ث ق ف غ ع ه خ ح ج چ', 'ش س ی ب ل ا ت ن م ک گ', 'ظ ط ز ر ذ د پ و ژ آ', '، . ؟ !'],
+    ['۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹ ۰', 'ء أ إ ؤ ئ ۀ ‌', 'َ ِ ُ ّ ؛ : « »', '+ - / @'],
+  ],
+  'en-US': [
+    ['q w e r t y u i o p', 'a s d f g h j k l', 'z x c v b n m', ', . ? !'],
+    ['Q W E R T Y U I O P', 'A S D F G H J K L', 'Z X C V B N M', '1 2 3 4 5 6 7 8 9 0'],
+  ],
+};
+
+function knownLanguage(language) {
+  return Object.hasOwn(LANGUAGES, language) ? language : DEFAULT_LANGUAGE;
+}
+
+createApp({
+  template: '#interface',
+  setup() {
+    const settings = loadSettings();
+    const locale = ref(settings.locale === 'en' ? 'en' : 'fa');
+    const mode = ref(settings.mode === 'gemini' ? 'gemini' : 'browser');
+    const spoken = ref(mode.value === 'gemini' && settings.spoken === 'auto' ? 'auto' : knownLanguage(settings.spoken));
+    const replyLanguage = ref(knownLanguage(settings.replyLanguage));
+    const simplifyEnabled = ref(settings.simplifyEnabled === true);
+    const correctEnabled = ref(settings.correctEnabled === true);
+    const keyboardVisible = ref(settings.keyboardVisible !== false);
+    const alternativeKeys = ref(false);
+    const t = key => messages[locale.value][key] ?? key;
+    const errorCode = (error, fallback) => Object.hasOwn(messages.en, error?.message) ? error.message : fallback;
+    const languageLabel = language => {
+      if (Object.hasOwn(LANGUAGES, language)) return t(language);
+      try {
+        return new Intl.DisplayNames([locale.value], { type: 'language' }).of(language);
+      } catch {
+        return language;
+      }
+    };
+    const languages = Object.keys(LANGUAGES);
+    const keyboardRows = computed(() => keyboardLayouts[replyLanguage.value][Number(alternativeKeys.value)]
+      .map(row => row.split(' ')));
+    const turns = ref([]);
+    const captions = computed(() => turns.value.filter(turn => turn.side === 'caption'));
+    const draft = ref('');
+    const editor = ref(null);
+    const captionLog = ref(null);
+    const settingsDialog = ref(null);
+    const geminiDialog = ref(null);
+    const saveDialog = ref(null);
+    const recoveryDialog = ref(null);
+    const listening = ref('micOff');
+    const listeningError = ref('');
+    const interim = ref('');
+    const detected = ref('');
+    const voiceStatus = ref('readingIdle');
+    const speechError = ref('');
+    const browserVoiceAvailable = ref(false);
+    const liveSpeech = ref(false);
+    const manualPending = ref(false);
+    const settingsError = ref('');
+    const recoveryStatus = ref('recoveryIdle');
+    const saveStatus = ref('');
+    const fileName = ref('');
+    const saving = ref(false);
+    const canPickFile = typeof globalThis.showSaveFilePicker === 'function';
+    const keyInput = ref('');
+    const keySaved = ref(false);
+    const keyBusy = ref(true);
+    const keyStatus = ref('');
+    const simplify = reactive({ pending: false, id: null, error: '' });
+    const correct = reactive({ pending: false, suggestion: '', error: '' });
+    const simplifiedCaptions = reactive(new Map());
+    const player = createGeminiPlayer();
+    let nextTurn = 1;
+    let recoveryCopy;
+    let recoveryDirty = false;
+    let autosaveTimer;
+    let listeningSession;
+    let simplifyRequest;
+    let correctRequest;
+    let lastManualLanguage = knownLanguage(settings.manualSpoken ?? settings.spoken);
+    let activePlayback;
+    let playbackQueue = [];
+    let typingTimer;
+    let spokenCursor = 0;
+    let lastTypedAt = 0;
+    let recentIntervals = [];
+    let composing = false;
+
+    function updateVoice() {
+      browserVoiceAvailable.value = Boolean(browserVoice(replyLanguage.value));
+    }
+
+    function savePreferences() {
+      try {
+        saveSettings({
+          locale: locale.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
+          replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value,
+          simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
+        });
+        settingsError.value = '';
+      } catch {
+        settingsError.value = 'settings_error';
+      }
+    }
+
+    function addTurn(side, text, id = nextTurn++) {
+      if (!text.trim()) return;
+      const turn = { id, side, text: text.trim() };
+      const index = turns.value.findIndex(existing => existing.id > id);
+      if (index === -1) turns.value.push(turn);
+      else turns.value.splice(index, 0, turn);
+      recoveryDirty = true;
+    }
+
+    function scrollCaptions() {
+      const log = captionLog.value;
+      if (!log || log.scrollHeight - log.scrollTop - log.clientHeight > 100) return;
+      nextTick(() => { log.scrollTop = log.scrollHeight; });
+    }
+
+    function stopListening() {
+      const session = listeningSession;
+      listeningSession = undefined;
+      session?.abort();
+      listening.value = 'micOff';
+      interim.value = '';
+      detected.value = '';
+    }
+
+    async function toggleListening() {
+      listeningError.value = '';
+      if (listeningSession) {
+        stopListening();
+        return;
+      }
+      const session = new AbortController();
+      listeningSession = session;
+      listening.value = 'connecting';
+      const current = action => value => { if (listeningSession === session) action(value); };
+      const callbacks = {
+        ready: current(() => { listening.value = 'listening'; }),
+        connecting: current(() => { listening.value = 'connecting'; }),
+        interim: current(text => { scrollCaptions(); interim.value = text; }),
+        final: current(text => { scrollCaptions(); addTurn('caption', text); }),
+        detected: current(language => { detected.value = language; }),
+        error: current(code => { stopListening(); listeningError.value = code; }),
+      };
+      try {
+        if (mode.value === 'browser') browserCaptions(spoken.value, callbacks, session.signal);
+        else {
+          if (!keySaved.value) throw new Error('key_required');
+          await geminiCaptions(spoken.value, callbacks, session.signal);
+        }
+      } catch (error) {
+        callbacks.error(errorCode(error, 'gemini_unavailable'));
+      }
+    }
+
+    function chooseMode(next) {
+      if (mode.value === next) return;
+      if (next === 'gemini') geminiDialog.value.showModal();
+      else mode.value = 'browser';
+    }
+
+    function enableGemini() {
+      mode.value = 'gemini';
+      geminiDialog.value.close();
+    }
+
+    function refreshPlaybackStatus() {
+      manualPending.value = activePlayback?.kind === 'manual' || playbackQueue.some(job => job.kind === 'manual');
+      if (!activePlayback) voiceStatus.value = liveSpeech.value ? 'waitingToRead' : 'readingIdle';
+    }
+
+    function stopPlayback(kind) {
+      playbackQueue = kind ? playbackQueue.filter(job => job.kind !== kind) : [];
+      if (activePlayback && (!kind || activePlayback.kind === kind)) {
+        const stopped = activePlayback;
+        activePlayback = undefined;
+        stopped.controller.abort();
+      }
+      refreshPlaybackStatus();
+      if (playbackQueue.length) void playNext();
+    }
+
+    async function playNext() {
+      if (activePlayback || !playbackQueue.length) return;
+      const job = playbackQueue.shift();
+      const controller = new AbortController();
+      const playback = { ...job, controller };
+      activePlayback = playback;
+      refreshPlaybackStatus();
+      voiceStatus.value = 'preparing';
+      let id;
+      try {
+        const read = mode.value === 'gemini' ? player.read : browserRead;
+        await read(job.text, replyLanguage.value, controller.signal, () => {
+          voiceStatus.value = 'reading';
+          id = nextTurn++;
+        });
+        if (activePlayback === playback && id !== undefined) addTurn('reply', job.text, id);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          speechError.value = errorCode(error, mode.value === 'gemini' ? 'gemini_unavailable' : 'speech_failed');
+          playbackQueue = [];
+        }
+      } finally {
+        if (activePlayback === playback) {
+          activePlayback = undefined;
+          refreshPlaybackStatus();
+          if (playbackQueue.length) void playNext();
+        }
+      }
+    }
+
+    function queueSpeech(text, kind) {
+      if (text.trim()) playbackQueue.push({ text: text.trim(), kind });
+    }
+
+    function speechReady() {
+      speechError.value = '';
+      try {
+        if (mode.value === 'gemini') {
+          if (!keySaved.value) throw new Error('key_required');
+          player.prime();
+        } else {
+          if (!globalThis.speechSynthesis) throw new Error('speech_missing');
+          if (!browserVoice(replyLanguage.value)) throw new Error('voice_missing');
+        }
+        return true;
+      } catch (error) {
+        speechError.value = errorCode(error, 'speech_failed');
+        return false;
+      }
+    }
+
+    function readNow() {
+      if (manualPending.value) {
+        stopPlayback('manual');
+        return;
+      }
+      if (!draft.value.trim() || !speechReady()) return;
+      clearTimeout(typingTimer);
+      spokenCursor = draft.value.length;
+      playbackQueue = playbackQueue.filter(job => job.kind !== 'live');
+      let remaining = draft.value;
+      while (remaining) {
+        const chunk = nextChunk(remaining, true);
+        queueSpeech(chunk, 'manual');
+        remaining = remaining.slice(chunk.length);
+      }
+      refreshPlaybackStatus();
+      void playNext();
+    }
+
+    function stopLiveSpeech() {
+      liveSpeech.value = false;
+      clearTimeout(typingTimer);
+      lastTypedAt = 0;
+      recentIntervals = [];
+      stopPlayback();
+    }
+
+    function toggleSpeech() {
+      if (liveSpeech.value) {
+        stopLiveSpeech();
+      } else if (speechReady()) {
+        spokenCursor = draft.value.length;
+        liveSpeech.value = true;
+        refreshPlaybackStatus();
+      }
+    }
+
+    function speakPending(flush = false) {
+      if (!liveSpeech.value || composing) return;
+      let pending = draft.value.slice(spokenCursor);
+      let chunk = nextChunk(pending, flush);
+      while (chunk) {
+        queueSpeech(chunk, 'live');
+        spokenCursor += chunk.length;
+        pending = pending.slice(chunk.length);
+        chunk = nextChunk(pending, flush);
+      }
+      void playNext();
+    }
+
+    function changeDraft(value, typed = true) {
+      if (draft.value === value) return;
+      if (liveSpeech.value) spokenCursor = moveSpeechCursor(draft.value, value, spokenCursor);
+      draft.value = value;
+      recoveryDirty = true;
+      cancelCorrection();
+      clearTimeout(typingTimer);
+      if (!typed) {
+        spokenCursor = value.length;
+        return;
+      }
+      if (liveSpeech.value) {
+        const now = performance.now();
+        const elapsed = now - lastTypedAt;
+        if (lastTypedAt && elapsed < 3000) recentIntervals = [...recentIntervals.slice(-6), elapsed];
+        lastTypedAt = now;
+        speakPending();
+        if (draft.value.slice(spokenCursor).trim()) typingTimer = setTimeout(() => speakPending(true), typingPause(recentIntervals));
+      }
+    }
+
+    function input(event) {
+      if (!composing && !event.isComposing) changeDraft(event.target.value);
+    }
+
+    function compositionEnd(event) {
+      composing = false;
+      changeDraft(event.target.value);
+      if (liveSpeech.value && draft.value.slice(spokenCursor).trim()) {
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => speakPending(true), typingPause(recentIntervals));
+      }
+    }
+
+    function pressKey(key) {
+      const element = editor.value;
+      let start = element.selectionStart;
+      const end = element.selectionEnd;
+      if (key === 'Backspace') {
+        if (start === end && start > 0) {
+          const graphemes = [...new Intl.Segmenter(replyLanguage.value, { granularity: 'grapheme' })
+            .segment(element.value.slice(0, start))];
+          start = graphemes.at(-1)?.index ?? 0;
+        }
+        key = '';
+      }
+      element.setRangeText(key, start, end, 'end');
+      changeDraft(element.value);
+      element.focus({ preventScroll: true });
+    }
+
+    function cancelSimplification() {
+      simplifyRequest?.abort();
+      simplifyRequest = undefined;
+      simplify.pending = false;
+      simplify.error = '';
+    }
+
+    function cancelCorrection() {
+      correctRequest?.abort();
+      correctRequest = undefined;
+      correct.pending = false;
+      correct.suggestion = '';
+      correct.error = '';
+    }
+
+    async function simplifyCaption(turn) {
+      if (!simplifyEnabled.value) return;
+      cancelSimplification();
+      simplify.id = turn.id;
+      if (Array.from(turn.text).length > REWRITE_LIMIT) {
+        simplify.error = 'too_long';
+        return;
+      }
+      const request = new AbortController();
+      simplifyRequest = request;
+      simplify.pending = true;
+      try {
+        const { text } = await geminiRequest('simplify', { text: turn.text }, request.signal);
+        if (simplifyRequest === request) simplifiedCaptions.set(turn.id, text);
+      } catch (error) {
+        if (simplifyRequest === request) simplify.error = errorCode(error, 'gemini_unavailable');
+      } finally {
+        if (simplifyRequest === request) {
+          simplify.pending = false;
+          simplifyRequest = undefined;
+        }
+      }
+    }
+
+    async function correctReply() {
+      if (!correctEnabled.value || !draft.value.trim()) return;
+      cancelCorrection();
+      if (Array.from(draft.value).length > REWRITE_LIMIT) {
+        correct.error = 'too_long';
+        return;
+      }
+      const request = new AbortController();
+      correctRequest = request;
+      correct.pending = true;
+      try {
+        const { text } = await geminiRequest('correct', { text: draft.value }, request.signal);
+        if (correctRequest === request) correct.suggestion = text;
+      } catch (error) {
+        if (correctRequest === request) correct.error = errorCode(error, 'gemini_unavailable');
+      } finally {
+        if (correctRequest === request) {
+          correct.pending = false;
+          correctRequest = undefined;
+        }
+      }
+    }
+
+    function applySuggestion() {
+      changeDraft(correct.suggestion, false);
+      correct.suggestion = '';
+      editor.value.focus();
+    }
+
+    function autoSave() {
+      if (recoveryCopy || !recoveryDirty) return;
+      try {
+        saveRecovery(turns.value, draft.value);
+        recoveryDirty = false;
+        recoveryStatus.value = 'recoverySaved';
+      } catch {
+        recoveryStatus.value = 'autosave_error';
+      }
+    }
+
+    function resolveRecovery(restore) {
+      if (restore && recoveryCopy) {
+        stopListening();
+        stopLiveSpeech();
+        turns.value = recoveryCopy.turns;
+        nextTurn = turns.value.reduce((largest, turn) => Math.max(largest, turn.id + 1), 1);
+        draft.value = recoveryCopy.draft;
+        recoveryStatus.value = 'restored';
+      }
+      recoveryCopy = undefined;
+      recoveryDialog.value.close();
+      if (!restore) {
+        recoveryDirty = true;
+        autoSave();
+      }
+      nextTick(() => {
+        const log = captionLog.value;
+        if (log) log.scrollTop = log.scrollHeight;
+      });
+    }
+
+    function openSave() {
+      fileName.value = t('defaultFile');
+      saveStatus.value = '';
+      saveDialog.value.showModal();
+    }
+
+    async function exportConversation() {
+      if (saving.value) return;
+      const name = fileName.value.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/gu, '_').replace(/\.txt$/iu, '').trim();
+      if (!name) return;
+      const content = turns.value.map(turn => `${t(turn.side === 'caption' ? 'otherSide' : 'reply')}: ${turn.text}`).join('\n\n');
+      const blob = new Blob([content + '\n'], { type: 'text/plain;charset=utf-8' });
+      saving.value = true;
+      try {
+        if (canPickFile) {
+          const handle = await globalThis.showSaveFilePicker({
+            suggestedName: `${name}.txt`,
+            types: [{ description: 'UTF-8', accept: { 'text/plain': ['.txt'] } }],
+          });
+          const file = await handle.createWritable();
+          try {
+            await file.write(blob);
+            await file.close();
+          } catch (error) {
+            await file.abort().catch(() => {});
+            throw error;
+          }
+          saveStatus.value = 'saved';
+        } else {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `${name}.txt`;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 30_000);
+          saveStatus.value = 'downloaded';
+        }
+        saveDialog.value.close();
+      } catch (error) {
+        if (error.name === 'AbortError') saveDialog.value.close();
+        else saveStatus.value = 'save_error';
+      } finally {
+        saving.value = false;
+      }
+    }
+
+    async function updateKey(remove = false) {
+      if (keyBusy.value) return;
+      const value = keyInput.value.trim();
+      keyInput.value = '';
+      if (!remove && !/^[A-Za-z0-9_-]{10,512}$/.test(value)) {
+        keyStatus.value = 'key_invalid';
+        return;
+      }
+      keyBusy.value = true;
+      keyStatus.value = 'keyPending';
+      try {
+        if (remove) {
+          cancelCorrection();
+          cancelSimplification();
+          if (mode.value === 'gemini') {
+            stopListening();
+            stopLiveSpeech();
+          }
+          await forgetKey();
+        } else {
+          await saveKey(value);
+        }
+        keySaved.value = !remove;
+        keyStatus.value = remove ? 'keyForgotten' : 'keySaved';
+      } catch {
+        keyStatus.value = 'key_error';
+      } finally {
+        keyBusy.value = false;
+      }
+    }
+
+    watch(locale, value => {
+      document.documentElement.lang = value;
+      document.documentElement.dir = value === 'fa' ? 'rtl' : 'ltr';
+      document.title = t('name');
+    }, { immediate: true });
+    watch(mode, value => {
+      stopListening();
+      stopLiveSpeech();
+      listeningError.value = speechError.value = '';
+      if (value === 'browser' && spoken.value === 'auto') spoken.value = lastManualLanguage;
+    }, { flush: 'sync' });
+    watch(spoken, value => {
+      stopListening();
+      listeningError.value = '';
+      if (value !== 'auto') lastManualLanguage = value;
+    }, { flush: 'sync' });
+    watch(replyLanguage, () => {
+      stopLiveSpeech();
+      speechError.value = '';
+      alternativeKeys.value = false;
+      updateVoice();
+    });
+    watch(simplifyEnabled, enabled => { if (!enabled) cancelSimplification(); });
+    watch(correctEnabled, enabled => { if (!enabled) cancelCorrection(); });
+    watch([locale, mode, spoken, replyLanguage, keyboardVisible, simplifyEnabled, correctEnabled], savePreferences);
+
+    onMounted(async () => {
+      updateVoice();
+      globalThis.speechSynthesis?.addEventListener('voiceschanged', updateVoice);
+      try {
+        recoveryCopy = loadRecovery();
+        if (recoveryCopy) recoveryDialog.value.showModal();
+      } catch {
+        recoveryStatus.value = 'recovery_error';
+      }
+      autosaveTimer = setInterval(autoSave, AUTOSAVE_INTERVAL);
+      addEventListener('pagehide', event => {
+        autoSave();
+        stopListening();
+        stopLiveSpeech();
+        cancelCorrection();
+        cancelSimplification();
+        if (!event.persisted) clearInterval(autosaveTimer);
+      });
+      try {
+        keySaved.value = await hasKey();
+      } catch {
+        keyStatus.value = 'key_error';
+      } finally {
+        keyBusy.value = false;
+      }
+    });
+
+    return {
+      t, locale, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
+      keyboardRows, languages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
+      geminiDialog, saveDialog, recoveryDialog, listening, listeningError, interim, detected, voiceStatus,
+      speechError, browserVoiceAvailable, browserRecognitionAvailable: Boolean(Recognition), liveSpeech,
+      manualPending, settingsError, recoveryStatus, saveStatus, fileName, saving, canPickFile, keyInput, keySaved,
+      keyBusy, keyStatus, simplify, correct, simplifiedCaptions, toggleListening, chooseMode, enableGemini,
+      readNow, toggleSpeech, input, compositionEnd, compositionStart: () => { composing = true; },
+      pressKey, cancelSimplification, cancelCorrection, simplifyCaption, correctReply, applySuggestion,
+      resolveRecovery, openSave, exportConversation, updateKey,
+    };
+  },
+}).mount('#app');

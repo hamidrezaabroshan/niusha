@@ -1,0 +1,32 @@
+# Niusha · نیوشا
+
+Niusha helps a Deaf or hard-of-hearing person read live captions and type a reply for the app to read aloud. The interface, captions, reply voice, and on-screen keyboard default to Persian. English is available for each. Listening, live speech, and both Gemini text rewrites start off on a fresh profile.
+
+## Local development
+
+Use Node.js 24 LTS and npm.
+
+```sh
+npm ci
+npm run dev
+npm test
+```
+
+Open the loopback address printed by Wrangler. Vue 3.5.46 and the Vazirmatn font are served from `docs/vendor/` with their licenses. The frontend uses HTML templates and requires no build step.
+
+## Conversation and privacy
+
+- Browser speech uses the browser's recognition and synthesis services. Their processing and available Persian voices depend on the browser, operating system, and installed voices. The app displays a missing-voice message and keeps the reply editable.
+- Gemini speech sends microphone audio directly from the browser to Gemini Live using a single-use token from the Worker. A selected language biases recognition. Auto detect is available in Gemini mode and displays the detected language when Gemini reports it.
+- **Read now** reads the current reply on demand. Live speech reads a finished sentence, flushes text after a typing pause of 650–2,600 ms, or splits it at 180 Unicode characters. The shared playback queue reads one chunk at a time. The text export includes completed captions and fully played reply chunks.
+- Optional simplification and correction send only the selected text, up to 1,200 Unicode characters. The Worker uses the supplied Gemini key for the current request. The browser stores a non-extractable AES-GCM key and the encrypted API key together in IndexedDB. Scripts on the app origin can use that encryption key.
+- A recovery copy in browser storage is updated at most every 10 seconds while changes are pending, and when the page closes normally. It includes the unfinished reply. The app opens a restore prompt on the next visit when a nonempty copy is present. Microphone capture and speech playback require a fresh action after restore.
+
+## Hosting
+
+1. Set `PAGES_ORIGIN` in `wrangler.jsonc` to the exact HTTPS origin of the GitHub Pages site, with the hostname only and no path. For example, use `https://OWNER.github.io` for a project Pages site.
+2. Authenticate Wrangler against the intended Cloudflare Workers Free account and run `npm run deploy`. Set `WORKER_ORIGIN` in `docs/config.js` to the deployed HTTPS Worker origin. The Worker URL is public configuration. Gemini credentials are entered in the app.
+3. Push the project to the intended GitHub repository. Under **Settings → Pages**, select **Deploy from a branch**, then **main** and **/docs**. Enforce HTTPS.
+4. Verify from the actual Pages origin in Chrome and Edge. Use a Gemini project and a network in a Google-supported country outside Iran. Check Persian recognition and voices in each mode, the Live token exchange and language status, stopping playback and capture, key persistence and removal, and the resulting UTF-8 file. During the pilot, check Google model quotas and Cloudflare Worker CPU usage with short and long TTS requests.
+
+[GitHub Pages publishing](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/) · [Gemini regions](https://aistudio.google.com/docs/available-regions) · [Gemini Live transcription](https://aistudio.google.com/docs/live-api/live-transcribe)
