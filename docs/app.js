@@ -3,6 +3,7 @@ import { messages } from './i18n.js';
 import { geminiRequest } from './gemini.js';
 import { browserCaptions, browserRead, browserVoice, createGeminiPlayer, geminiCaptions, Recognition } from './speech.js';
 import { moveSpeechCursor, nextChunk, typingPause } from './speech-text.js';
+import { shenavaCaptions } from './shenava.js';
 import { forgetKey, hasKey, loadRecovery, loadSettings, saveKey, saveRecovery, saveSettings } from './storage.js';
 
 const { computed, createApp, nextTick, onMounted, reactive, ref, watch } = globalThis.Vue;
@@ -26,8 +27,9 @@ createApp({
   setup() {
     const settings = loadSettings();
     const locale = ref(settings.locale === 'en' ? 'en' : 'fa');
-    const mode = ref(settings.mode === 'gemini' ? 'gemini' : 'browser');
-    const spoken = ref(mode.value === 'gemini' && settings.spoken === 'auto' ? 'auto' : knownLanguage(settings.spoken));
+    const mode = ref(['gemini', 'shenava'].includes(settings.mode) ? settings.mode : 'browser');
+    const spoken = ref(mode.value === 'shenava' ? DEFAULT_LANGUAGE :
+      mode.value === 'gemini' && settings.spoken === 'auto' ? 'auto' : knownLanguage(settings.spoken));
     const replyLanguage = ref(knownLanguage(settings.replyLanguage));
     const simplifyEnabled = ref(settings.simplifyEnabled === true);
     const correctEnabled = ref(settings.correctEnabled === true);
@@ -44,6 +46,7 @@ createApp({
       }
     };
     const languages = Object.keys(LANGUAGES);
+    const spokenLanguages = computed(() => mode.value === 'shenava' ? [DEFAULT_LANGUAGE] : languages);
     const keyboardRows = computed(() => keyboardLayouts[replyLanguage.value][Number(alternativeKeys.value)]
       .map(row => row.split(' ')));
     const turns = ref([]);
@@ -147,7 +150,7 @@ createApp({
       const current = action => value => { if (listeningSession === session) action(value); };
       const callbacks = {
         ready: current(() => { listening.value = 'listening'; }),
-        connecting: current(() => { listening.value = 'connecting'; }),
+        connecting: current(status => { listening.value = status ?? 'connecting'; }),
         interim: current(text => { scrollCaptions(); interim.value = text; }),
         final: current(text => { scrollCaptions(); addTurn('caption', text); }),
         detected: current(language => { detected.value = language; }),
@@ -155,19 +158,20 @@ createApp({
       };
       try {
         if (mode.value === 'browser') browserCaptions(spoken.value, callbacks, session.signal);
+        else if (mode.value === 'shenava') await shenavaCaptions(callbacks, session.signal);
         else {
           if (!keySaved.value) throw new Error('key_required');
           await geminiCaptions(spoken.value, callbacks, session.signal);
         }
       } catch (error) {
-        callbacks.error(errorCode(error, 'gemini_unavailable'));
+        callbacks.error(errorCode(error, mode.value === 'shenava' ? 'shenava_unavailable' : 'gemini_unavailable'));
       }
     }
 
     function chooseMode(next) {
       if (mode.value === next) return;
       if (next === 'gemini') geminiDialog.value.showModal();
-      else mode.value = 'browser';
+      else mode.value = next;
     }
 
     function enableGemini() {
@@ -527,16 +531,19 @@ createApp({
       document.documentElement.dir = value === 'fa' ? 'rtl' : 'ltr';
       document.title = t('name');
     }, { immediate: true });
-    watch(mode, value => {
+    watch(mode, (value, previous) => {
       stopListening();
       stopLiveSpeech();
       listeningError.value = speechError.value = '';
-      if (value === 'browser' && spoken.value === 'auto') spoken.value = lastManualLanguage;
+      if (value === 'shenava') spoken.value = DEFAULT_LANGUAGE;
+      else if (previous === 'shenava' || (value === 'browser' && spoken.value === 'auto')) {
+        spoken.value = lastManualLanguage;
+      }
     }, { flush: 'sync' });
     watch(spoken, value => {
       stopListening();
       listeningError.value = '';
-      if (value !== 'auto') lastManualLanguage = value;
+      if (mode.value !== 'shenava' && value !== 'auto') lastManualLanguage = value;
     }, { flush: 'sync' });
     watch(replyLanguage, () => {
       stopLiveSpeech();
@@ -577,7 +584,7 @@ createApp({
 
     return {
       t, locale, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
-      keyboardRows, languages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
+      keyboardRows, languages, spokenLanguages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, interim, detected, voiceStatus,
       speechError, browserVoiceAvailable, browserRecognitionAvailable: Boolean(Recognition), liveSpeech,
       manualPending, settingsError, recoveryStatus, saveStatus, fileName, saving, canPickFile, keyInput, keySaved,

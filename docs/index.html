@@ -31,9 +31,10 @@
           <div class="segmented" role="group" :aria-label="t('mode')">
             <button type="button" :aria-pressed="mode === 'browser'" @click="chooseMode('browser')">{{ t('browser') }}</button>
             <button type="button" :aria-pressed="mode === 'gemini'" @click="chooseMode('gemini')">{{ t('gemini') }}</button>
+            <button type="button" :aria-pressed="mode === 'shenava'" @click="chooseMode('shenava')">{{ t('shenava') }}</button>
           </div>
         </div>
-        <p>{{ t(mode === 'browser' ? 'browserInfo' : 'geminiInfo') }}</p>
+        <p>{{ t(`${mode}Info`) }}</p>
       </section>
 
       <div class="conversation">
@@ -45,8 +46,8 @@
           <div class="panel-controls">
             <label class="field">
               <span>{{ t('spokenLanguage') }}</span>
-              <select v-model="spoken">
-                <option v-for="language in languages" :key="language" :value="language">{{ t(language) }}</option>
+              <select v-model="spoken" :disabled="mode === 'shenava'">
+                <option v-for="language in spokenLanguages" :key="language" :value="language">{{ t(language) }}</option>
                 <option v-if="mode === 'gemini'" value="auto">{{ t('auto') }}</option>
               </select>
             </label>
@@ -109,7 +110,7 @@
           <div class="status" :class="{ 'status-on': voiceStatus === 'reading' }" role="status">
             <span class="status-dot" aria-hidden="true"></span>{{ t(voiceStatus) }}
           </div>
-          <p v-if="speechError || (mode === 'browser' && !browserVoiceAvailable)" class="notice error" role="status">
+          <p v-if="speechError || (mode !== 'gemini' && !browserVoiceAvailable)" class="notice error" role="status">
             {{ t(speechError || 'voice_missing') }}
           </p>
           <textarea ref="editor" :value="draft" :dir="draft ? 'auto' : (replyLanguage === 'fa-IR' ? 'rtl' : 'ltr')"

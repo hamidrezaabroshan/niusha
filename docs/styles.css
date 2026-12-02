@@ -68,7 +68,7 @@ main.shell { padding-block: 26px 20px; }
 .mode-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 15px; }
 .mode-controls h2 { font-size: .95rem; font-weight: 760; }
 .mode-bar p { font-size: .88rem; color: var(--muted); flex: 1 1 290px; }
-.segmented { display: inline-flex; gap: 2px; padding: 3px; background: #eef3f0; border: 1px solid #e1e9e4; border-radius: 12px; }
+.segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: #eef3f0; border: 1px solid #e1e9e4; border-radius: 12px; }
 .segmented button { border: 1px solid transparent; background: transparent; min-height: 39px; padding: 3px 13px; font-size: .88rem; font-weight: 700; }
 .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--teal); border-color: #d1e0d7; box-shadow: 0 1px 2px #132d2915; }
 .segmented button:hover { background: #e1ebe5; }
