@@ -5,12 +5,22 @@ const AudioEngine = globalThis.AudioContext ?? globalThis.webkitAudioContext;
 const LIVE_SOCKET = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 
 export function browserCaptions(language, callbacks, signal) {
-  if (!Recognition) throw new Error('recognition_missing');
+  const debug = new URLSearchParams(globalThis.location?.search).get('debugSpeech') === '1';
+  const openedAt = performance.now();
+  let attempt = 0;
+  const log = debug || callbacks.diagnostic ? (event, details, captions) => {
+    const entry = { attempt, elapsedMs: Math.round(performance.now() - openedAt), ...details };
+    callbacks.diagnostic?.(event, entry, captions);
+    if (debug) console.info('[Niusha Web Speech]', event, entry);
+  } : undefined;
+
+  if (!Recognition) {
+    log?.('unavailable');
+    throw new Error('recognition_missing');
+  }
   signal.throwIfAborted();
-  const recognition = new Recognition();
-  recognition.lang = language;
-  recognition.continuous = true;
-  recognition.interimResults = true;
+  let recognition;
+  let endTimer;
   let timer;
   let active = false;
   let finishing = false;
@@ -19,67 +29,129 @@ export function browserCaptions(language, callbacks, signal) {
   let failures = 0;
   let retryDelay = 0;
 
+  log?.('session opened', {
+    language,
+    api: Recognition === globalThis.SpeechRecognition ? 'SpeechRecognition' : 'webkitSpeechRecognition',
+    continuous: true,
+    interimResults: true,
+  });
+
   function flush() {
-    if (pending) callbacks.final(pending);
+    if (pending) {
+      log?.('keeping unfinished caption');
+      callbacks.final(pending);
+    }
     pending = '';
     callbacks.interim('');
   }
 
   signal.addEventListener('abort', () => {
+    log?.('session closed', { abortingRecognition: active });
     clearTimeout(timer);
+    clearTimeout(endTimer);
     flush();
     if (active) recognition.abort();
   }, { once: true });
 
-  recognition.onstart = () => {
-    if (!signal.aborted && !finishing) callbacks.ready();
-  };
-  recognition.onresult = ({ results }) => {
-    if (signal.aborted) return;
-    failures = 0;
-    while (finalCount < results.length && results[finalCount].isFinal) {
-      callbacks.final(results[finalCount++][0].transcript);
+  function configure() {
+    recognition = new Recognition();
+    recognition.lang = language;
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    if (log) {
+      for (const event of ['audiostart', 'soundstart', 'soundend', 'speechstart', 'speechend', 'nomatch']) {
+        recognition['on' + event] = () => log(event);
+      }
     }
-    const interim = [];
-    for (let index = finalCount; index < results.length; index++) {
-      interim.push(results[index][0].transcript.trim());
+
+    const engine = recognition;
+    function awaitEnd() {
+      if (!active || signal.aborted || finishing) return;
+      clearTimeout(endTimer);
+      endTimer = setTimeout(() => {
+        engine.abort();
+        if (active) engine.onend();
+      }, 1200);
     }
-    pending = interim.join(' ').trim();
-    callbacks.interim(pending);
-  };
-  recognition.onerror = ({ error }) => {
-    if (signal.aborted || finishing || error === 'no-speech') return;
-    if ((error === 'network' || error === 'aborted') && ++failures <= 3) {
-      retryDelay = 250 * 2 ** (failures - 1);
-      return;
-    }
-    const errors = {
-      'not-allowed': 'mic_permission',
-      'service-not-allowed': 'mic_permission',
-      'audio-capture': 'mic_missing',
-      'language-not-supported': 'recognition_language',
+    engine.onaudioend = () => { log?.('audioend'); awaitEnd(); };
+    recognition.onstart = () => {
+      log?.('start');
+      if (!signal.aborted && !finishing) callbacks.ready();
     };
-    callbacks.error(errors[error] ?? 'recognition_failed');
-  };
-  recognition.onend = () => {
-    active = false;
-    if (signal.aborted) return;
-    flush();
-    if (finishing) {
-      callbacks.ended();
-      return;
+    recognition.onresult = ({ resultIndex, results }) => {
+      if (!active || signal.aborted) return;
+      failures = 0;
+      const previousFinalCount = finalCount;
+      const finalTexts = callbacks.includeCaptionText?.() ? [] : undefined;
+      while (finalCount < results.length && results[finalCount].isFinal) {
+        const text = results[finalCount++][0].transcript;
+        finalTexts?.push(text);
+        callbacks.final(text);
+      }
+      const interim = [];
+      for (let index = finalCount; index < results.length; index++) {
+        interim.push(results[index][0].transcript.trim());
+      }
+      pending = interim.join(' ').trim();
+      log?.('result', {
+        resultIndex,
+        newFinals: finalCount - previousFinalCount,
+        totalFinals: finalCount,
+        interimResults: interim.length,
+      }, finalTexts && { final: finalTexts, interim: pending });
+      callbacks.interim(pending);
+    };
+    recognition.onerror = ({ error }) => {
+      log?.('error', { code: error, finishing, closed: signal.aborted });
+      if (signal.aborted || finishing) return;
+      if (error === 'no-speech') return awaitEnd();
+      if (error === 'network' || error === 'aborted') {
+        retryDelay = 250 * 2 ** Math.min(failures++, 5);
+        return awaitEnd();
+      }
+      const errors = {
+        'not-allowed': 'mic_permission',
+        'service-not-allowed': 'mic_permission',
+        'audio-capture': 'mic_missing',
+        'language-not-supported': 'recognition_language',
+      };
+      const status = errors[error] ?? 'recognition_failed';
+      log?.('session failed', { status });
+      callbacks.error(status);
+    };
+    recognition.onend = () => {
+      log?.('end', { finishing, closed: signal.aborted, totalFinals: finalCount });
+      if (!active) return;
+      active = false;
+      clearTimeout(endTimer);
+      if (signal.aborted) return;
+      flush();
+      if (finishing) {
+        callbacks.ended();
+        return;
+      }
+      callbacks.connecting();
+      log?.('restart scheduled', { delayMs: retryDelay, consecutiveFailures: failures });
+      timer = setTimeout(start, retryDelay);
+      retryDelay = 0;
+    };
+    // Ignore late service events after a replacement recognizer takes ownership.
+    for (const name of ['onstart', 'onresult', 'onerror', 'onend', 'onaudioend']) {
+      const handle = engine[name];
+      engine[name] = event => { if (engine === recognition) handle(event); };
     }
-    callbacks.connecting();
-    timer = setTimeout(start, retryDelay);
-    retryDelay = 0;
-  };
+  }
   function start() {
     if (signal.aborted || finishing) return;
     finalCount = 0;
+    attempt++;
+    log?.('start requested', { visibility: globalThis.document?.visibilityState });
     try {
+      configure();
       recognition.start();
       active = true;
-    } catch {
+    } catch (error) {
+      log?.('start threw', { name: error.name });
       callbacks.error('recognition_failed');
     }
   }
@@ -88,11 +160,16 @@ export function browserCaptions(language, callbacks, signal) {
   return () => {
     if (finishing || signal.aborted) return;
     finishing = true;
+    log?.('stop requested', { active });
     clearTimeout(timer);
     if (!active) return callbacks.ended();
+    clearTimeout(endTimer);
     recognition.stop();
     // Release the UI even if the service never acknowledges the stop.
-    timer = setTimeout(callbacks.ended, 2000);
+    timer = setTimeout(() => {
+      log?.('stop timed out');
+      callbacks.ended();
+    }, 2000);
   };
 }
 

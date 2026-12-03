@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-test('browser captions retain interrupted speech and drain the final result on stop', async () => {
+test('browser captions retain interrupted speech and drain the final result on stop', async t => {
+  const location = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const info = t.mock.method(console, 'info', () => {});
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { search: '?debugSpeech=1' } });
   let engine;
   let starts = 0;
   let stops = 0;
@@ -16,21 +19,29 @@ test('browser captions retain interrupted speech and drain the final result on s
     const session = new AbortController();
     const captions = [];
     let interim;
-    const finish = browserCaptions('fa-IR', {
+    const callbacks = {
       ready() {}, connecting() {}, error: assert.fail,
       final: text => captions.push(text),
       interim: text => { interim = text; },
       ended: () => session.abort(),
-    }, session.signal);
+    };
+    const finish = browserCaptions('fa-IR', callbacks, session.signal);
+    engine.onstart();
+    engine.onaudiostart();
     const result = (transcript, isFinal = false) => ({ 0: { transcript }, isFinal });
     const first = result('first', true);
     engine.onresult({ results: [first, result('old guess')] });
     engine.onresult({ results: [first, result('revised words')] });
     assert.equal(interim, 'revised words');
+    const previousEngine = engine;
+    engine.onaudioend();
     engine.onerror({ error: 'no-speech' });
     engine.onend();
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(starts, 2);
+    assert.notEqual(engine, previousEngine);
+    previousEngine.onresult({ results: [result('late', true)] });
+    previousEngine.onerror({ error: 'not-allowed' });
     engine.onresult({ results: [result('last')] });
     finish();
     assert.equal(stops, 1);
@@ -39,7 +50,43 @@ test('browser captions retain interrupted speech and drain the final result on s
     engine.onresult({ results: [result('stale', true)] });
     assert.deepEqual(captions, ['first', 'revised words', 'last sentence']);
     assert.equal(session.signal.aborted, true);
+
+    const entries = info.mock.calls.map(call => call.arguments);
+    const events = entries.map(([, event]) => event);
+    assert.deepEqual(events, [
+      'session opened', 'start requested', 'start', 'audiostart',
+      'result', 'result', 'audioend', 'error', 'end', 'keeping unfinished caption',
+      'restart scheduled', 'start requested', 'result', 'stop requested', 'result', 'end',
+      'session closed',
+    ]);
+    assert.ok(entries.every(([prefix]) => prefix === '[Niusha Web Speech]'));
+    assert.equal(entries[7][2].code, 'no-speech');
+    assert.equal(entries[11][2].attempt, 2);
+    assert.doesNotMatch(JSON.stringify(entries), /old guess|revised words|last sentence/);
+
+    globalThis.location.search = '';
+    const quietSession = new AbortController();
+    let includeCaptionText = false;
+    const capturedText = [];
+    browserCaptions('fa-IR', {
+      ...callbacks,
+      includeCaptionText: () => includeCaptionText,
+      diagnostic: (event, details, text) => { if (event === 'result') capturedText.push(text); },
+    }, quietSession.signal);
+    engine.onresult({ results: [result('without permission', true)] });
+    includeCaptionText = true;
+    engine.onresult({ results: [result('without permission', true), result('new final', true), result('in progress')] });
+    assert.deepEqual(capturedText, [undefined, { final: ['new final'], interim: 'in progress' }]);
+    // Capture ended but the service never dispatched its session end.
+    engine.onaudioend();
+    await new Promise(resolve => setTimeout(resolve, 1300));
+    assert.equal(starts, 4);
+    assert.equal(captions.at(-1), 'in progress');
+    quietSession.abort();
+    assert.equal(info.mock.callCount(), entries.length);
   } finally {
     delete globalThis.SpeechRecognition;
+    if (location) Object.defineProperty(globalThis, 'location', location);
+    else delete globalThis.location;
   }
 });

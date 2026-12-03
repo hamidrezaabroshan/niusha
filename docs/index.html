@@ -34,7 +34,9 @@
             <button type="button" :aria-pressed="mode === 'shenava'" @click="chooseMode('shenava')">{{ t('shenava') }}</button>
           </div>
         </div>
-        <p>{{ t(`${mode}Info`) }}</p>
+        <p>{{ t(`${mode}Info`) }}
+          <a v-if="mode === 'shenava'" href="https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5" target="_blank" rel="noopener noreferrer">{{ t('shenavaModelLink') }}</a>
+        </p>
       </section>
 
       <div class="conversation">
@@ -88,6 +90,24 @@
             </article>
             <p v-if="interim" class="caption-text interim" dir="auto">{{ interim }}</p>
           </div>
+          <details v-if="mode === 'browser'" class="browser-diagnostics">
+            <summary>{{ t('browserDiagnostics') }}</summary>
+            <p class="quiet">{{ t(hasBrowserLog ? 'browserLogHint' : 'browserLogEmpty') }}</p>
+            <label class="check-row">
+              <input type="checkbox" v-model="includeBrowserLogText" aria-describedby="browser-log-text-hint">
+              {{ t('browserLogIncludeText') }}
+            </label>
+            <p id="browser-log-text-hint" class="quiet">{{ t('browserLogTextHint') }}</p>
+            <div class="entry-actions">
+              <button type="button" class="button compact" :disabled="!hasBrowserLog" @click="exportBrowserLog(true)">
+                {{ t('browserLogCopy') }}
+              </button>
+              <button type="button" class="button compact" :disabled="!hasBrowserLog" @click="exportBrowserLog(false)">
+                {{ t('browserLogDownload') }}
+              </button>
+            </div>
+            <p class="quiet" role="status">{{ browserLogStatus ? t(browserLogStatus) : '' }}</p>
+          </details>
         </section>
 
         <section class="panel reply-panel" aria-labelledby="reply-title">

@@ -98,6 +98,8 @@ main.shell { padding-block: 26px 20px; }
 .status-on .status-dot { background: #198766; outline: 3px solid #d8f0e4; }
 .detected { margin-inline-start: 6px; }
 .quiet { color: var(--muted); font-size: .85rem; }
+.browser-diagnostics { margin-block-start: 10px; }
+.browser-diagnostics summary { cursor: pointer; font-size: .85rem; font-weight: 700; padding-block: 8px; }
 .notice { border-radius: 9px; padding: 8px 11px; background: #edf4ef; font-size: .85rem; line-height: 1.6; margin-block: 4px 9px; }
 .error { background: #fff0e9; color: var(--error); }
 

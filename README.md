@@ -17,11 +17,17 @@ Open the loopback address printed by Wrangler. Vue 3.5.46 and the Vazirmatn font
 ## Conversation and privacy
 
 - Browser speech uses the browser's recognition and synthesis services. Their processing and available Persian voices depend on the browser, operating system, and installed voices. The app displays a missing-voice message and keeps the reply editable.
-- **Shenava Koochik** captions Persian speech on the device. Starting it loads the pinned Koochik v1.0 browser model (about 230 MB) from Hugging Face and ONNX Runtime Web from jsDelivr before opening the microphone. The browser caches the model when storage is available, uses WebGPU when available, and can fall back to WebAssembly on the CPU. Reply playback uses browser voices. Optional rewrites use Gemini only when requested.
+- **Shenava Rizeh v1.5** captions Persian speech on the device. Starting it loads the pinned Rizeh v1.5 model (about 34 MB) and voice activity detector from Hugging Face and the tinyasr WebAssembly engine from jsDelivr before opening the microphone. The browser caches all three assets when storage is available and streams microphone samples through tinyasr on the CPU. Reply playback uses browser voices. Optional rewrites use Gemini only when requested.
 - Gemini speech sends microphone audio directly from the browser to Gemini Live using a single-use token from the Worker. A selected language biases recognition. Auto detect is available in Gemini mode and displays the detected language when Gemini reports it.
 - **Read now** reads the current reply on demand. Live speech reads a finished sentence, flushes text after a typing pause of 650–2,600 ms, or splits it at 180 Unicode characters. The shared playback queue reads one chunk at a time. The text export includes completed captions and fully played reply chunks.
 - Optional simplification and correction send only the selected text, up to 1,200 Unicode characters. The Worker uses the supplied Gemini key for the current request. The browser stores a non-extractable AES-GCM key and the encrypted API key together in IndexedDB. Scripts on the app origin can use that encryption key.
 - A recovery copy in browser storage is updated at most every 10 seconds while changes are pending, and when the page closes normally. It includes the unfinished reply. The app opens a restore prompt on the next visit when a nonempty copy is present. Microphone capture and speech playback require a fresh action after restore.
+
+### Debugging browser captions
+
+Select **Browser speech** and start live transcription. If captions stop, open **Browser speech diagnostics** below the captions and choose **Copy log** or **Download log**. Niusha keeps the most recent 1,000 events in the current page until it is reloaded or closed. The log includes recognition attempts, microphone events, result counts, errors, and restart timing. Enable **Include caption text** before reproducing a cutoff to capture new interim and final text in the export. Turning it off removes the captured text from the current log. Audio and credentials are excluded.
+
+For a live developer console trace, open Niusha with `?debugSpeech=1`, enable **Preserve log** in the console, and filter for `Niusha Web Speech`.
 
 ## Hosting
 
@@ -30,8 +36,8 @@ Open the loopback address printed by Wrangler. Vue 3.5.46 and the Vazirmatn font
 3. Push the project to the intended GitHub repository. Under **Settings → Pages**, select **Deploy from a branch**, then **main** and **/docs**. Enforce HTTPS.
 4. Verify from the actual Pages origin in Chrome and Edge. Use a Gemini project and a network in a Google-supported country outside Iran. Check Persian recognition and voices in each mode, the Live token exchange and language status, stopping playback and capture, key persistence and removal, and the resulting UTF-8 file. During the pilot, check Google model quotas and Cloudflare Worker CPU usage with short and long TTS requests.
 
-Shenava captions run from the static HTTPS Pages site with the same `main` and `/docs` settings. They need a browser that can reach the model and runtime hosts for the initial download. CPU inference uses one WebAssembly thread so it can run on a standard Pages deployment. Check caption latency on the intended devices, including the CPU path if a device lacks WebGPU.
+Shenava captions run from the static HTTPS Pages site with the same `main` and `/docs` settings. They need a browser that can reach the model and runtime hosts for the initial download. CPU inference uses one WebAssembly thread so it can run on a standard Pages deployment. Check caption latency on the intended devices.
 
-[Shenava browser model](https://huggingface.co/Reza2kn/Shenava-Koochik-v1.0-ONNX-fp16) · [ONNX Runtime browser support](https://onnxruntime.ai/docs/get-started/with-javascript/web.html#supported-versions)
+[Shenava browser model](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5) · [tinyasr browser runtime](https://github.com/dkaraush/tinyasr/tree/074a32767c4e9a1088355399156372b38ee09354/web)
 
 [GitHub Pages publishing](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/) · [Gemini regions](https://aistudio.google.com/docs/available-regions) · [Gemini Live transcription](https://aistudio.google.com/docs/live-api/live-transcribe)

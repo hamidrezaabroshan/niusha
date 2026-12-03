@@ -7,6 +7,7 @@ import { shenavaCaptions } from './shenava.js';
 import { forgetKey, hasKey, loadRecovery, loadSettings, saveKey, saveRecovery, saveSettings } from './storage.js';
 
 const { computed, createApp, nextTick, onMounted, reactive, ref, watch } = globalThis.Vue;
+const BROWSER_LOG_LIMIT = 1000;
 const keyboardLayouts = {
   'fa-IR': [
     ['ض ص ث ق ف غ ع ه خ ح ج چ', 'ش س ی ب ل ا ت ن م ک گ', 'ظ ط ز ر ذ د پ و ژ آ', '، . ؟ !'],
@@ -20,6 +21,20 @@ const keyboardLayouts = {
 
 function knownLanguage(language) {
   return Object.hasOwn(LANGUAGES, language) ? language : DEFAULT_LANGUAGE;
+}
+
+function downloadFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
 }
 
 createApp({
@@ -60,6 +75,10 @@ createApp({
     const recoveryDialog = ref(null);
     const listening = ref('micOff');
     const listeningError = ref('');
+    const browserLog = [];
+    const hasBrowserLog = ref(false);
+    const includeBrowserLogText = ref(false);
+    const browserLogStatus = ref('');
     const interim = ref('');
     const detected = ref('');
     const voiceStatus = ref('readingIdle');
@@ -86,7 +105,7 @@ createApp({
     let recoveryDirty = false;
     let autosaveTimer;
     let listeningSession;
-    let finishBrowserCaptions;
+    let finishCaptions;
     let simplifyRequest;
     let correctRequest;
     let lastManualLanguage = knownLanguage(settings.manualSpoken ?? settings.spoken);
@@ -134,17 +153,43 @@ createApp({
       const session = listeningSession;
       session?.abort();
       listeningSession = undefined;
-      finishBrowserCaptions = undefined;
+      finishCaptions = undefined;
       listening.value = 'micOff';
       interim.value = '';
       detected.value = '';
     }
 
+    function recordBrowserDiagnostic(event, details, captions) {
+      if (browserLog.length >= BROWSER_LOG_LIMIT) browserLog.shift();
+      browserLog.push({ time: new Date().toISOString(), event, details, captions });
+      hasBrowserLog.value = true;
+    }
+
+    async function exportBrowserLog(copy) {
+      if (!browserLog.length) return;
+      browserLogStatus.value = '';
+      const lines = browserLog.map(({ time, event, details, captions }) =>
+        `${time} ${event} ${JSON.stringify({ ...details, captions: includeBrowserLogText.value ? captions : undefined })}`);
+      const content = ['Niusha browser speech diagnostics', ...lines, ''].join('\n');
+      try {
+        if (copy) {
+          await navigator.clipboard.writeText(content);
+          browserLogStatus.value = 'browserLogCopied';
+        } else {
+          const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+          downloadFile(blob, 'niusha-browser-speech-log.txt');
+          browserLogStatus.value = 'browserLogDownloading';
+        }
+      } catch {
+        browserLogStatus.value = copy ? 'browserLogCopyError' : 'browserLogDownloadError';
+      }
+    }
+
     async function toggleListening() {
       listeningError.value = '';
-      if (listeningSession && finishBrowserCaptions) {
+      if (listeningSession && finishCaptions) {
         listening.value = 'finishingCaptions';
-        finishBrowserCaptions();
+        finishCaptions();
         return;
       }
       if (listeningSession) {
@@ -153,7 +198,7 @@ createApp({
       }
       const session = new AbortController();
       listeningSession = session;
-      finishBrowserCaptions = undefined;
+      finishCaptions = undefined;
       listening.value = 'connecting';
       const current = action => value => { if (listeningSession === session) action(value); };
       const callbacks = {
@@ -166,9 +211,17 @@ createApp({
         error: current(code => { stopListening(); listeningError.value = code; }),
       };
       try {
-        if (mode.value === 'browser') finishBrowserCaptions = browserCaptions(spoken.value, callbacks, session.signal);
-        else if (mode.value === 'shenava') await shenavaCaptions(callbacks, session.signal);
-        else {
+        if (mode.value === 'browser') {
+          browserLogStatus.value = '';
+          finishCaptions = browserCaptions(spoken.value, {
+            ...callbacks,
+            diagnostic: recordBrowserDiagnostic,
+            includeCaptionText: () => includeBrowserLogText.value,
+          }, session.signal);
+        } else if (mode.value === 'shenava') {
+          const finish = await shenavaCaptions(callbacks, session.signal);
+          if (listeningSession === session) finishCaptions = finish;
+        } else {
           if (!keySaved.value) throw new Error('key_required');
           await geminiCaptions(spoken.value, callbacks, session.signal);
         }
@@ -485,14 +538,7 @@ createApp({
           }
           saveStatus.value = 'saved';
         } else {
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = `${name}.txt`;
-          document.body.append(link);
-          link.click();
-          link.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 30_000);
+          downloadFile(blob, `${name}.txt`);
           saveStatus.value = 'downloaded';
         }
         saveDialog.value.close();
@@ -540,6 +586,12 @@ createApp({
       document.documentElement.dir = value === 'fa' ? 'rtl' : 'ltr';
       document.title = t('name');
     }, { immediate: true });
+    watch(includeBrowserLogText, include => {
+      browserLogStatus.value = '';
+      if (!include) {
+        for (const entry of browserLog) delete entry.captions;
+      }
+    }, { flush: 'sync' });
     watch(mode, (value, previous) => {
       stopListening();
       stopLiveSpeech();
@@ -596,6 +648,7 @@ createApp({
       keyboardRows, languages, spokenLanguages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, interim, detected, voiceStatus,
       speechError, browserVoiceAvailable, browserRecognitionAvailable: Boolean(Recognition), liveSpeech,
+      hasBrowserLog, browserLogStatus, includeBrowserLogText, exportBrowserLog,
       manualPending, settingsError, recoveryStatus, saveStatus, fileName, saving, canPickFile, keyInput, keySaved,
       keyBusy, keyStatus, simplify, correct, simplifiedCaptions, toggleListening, chooseMode, enableGemini,
       readNow, toggleSpeech, input, compositionEnd, compositionStart: () => { composing = true; },
