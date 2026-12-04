@@ -1,6 +1,7 @@
 export const messages = {
   fa: {
     name: 'نیوشا', skipToReply: 'رفتن به نوشتن پاسخ', tagline: 'گفت‌وگو با زیرنویس زنده و خواندن پاسخ', interface: 'زبانِ برنامه', settings: 'تنظیمات',
+    theme: 'پوسته', themeSystem: 'مانند دستگاه', themeLight: 'روشن', themeDark: 'تیره',
     installApp: 'نصب برنامه', fullRefresh: 'بروزرسانی', refreshingApp: 'در حال بروزرسانی برنامه…',
     refreshAppError: 'بروزرسانی انجام نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.',
     refreshSaveError: 'پیش‌نویس و گفت‌وگو ذخیره نشدند. صفحه باز ماند.',
@@ -86,6 +87,7 @@ export const messages = {
   },
   en: {
     name: 'Niusha', skipToReply: 'Skip to your reply', tagline: 'Live captions and spoken replies', interface: 'Interface language', settings: 'Settings',
+    theme: 'Theme', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
     installApp: 'Install app', fullRefresh: 'Update', refreshingApp: 'Updating app…',
     refreshAppError: 'Update failed. Check your internet connection and try again.',
     refreshSaveError: 'The conversation and draft could not be saved. This page stayed open.',

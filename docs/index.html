@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#101e31">
+  <script>
+    // Apply the saved theme before the first paint. app.js keeps it updated afterwards.
+    (() => {
+      let theme;
+      try { theme = JSON.parse(localStorage.getItem('niusha:settings:v1'))?.theme; } catch {}
+      const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]').content = dark ? '#0a1320' : '#101e31';
+    })();
+  </script>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
@@ -283,6 +293,14 @@
         <label class="field">
           <span>{{ t('interface') }}</span>
           <select v-model="locale"><option value="fa" lang="fa">فارسی</option><option value="en" lang="en">English</option></select>
+        </label>
+        <label class="field">
+          <span>{{ t('theme') }}</span>
+          <select v-model="theme">
+            <option value="system">{{ t('themeSystem') }}</option>
+            <option value="light">{{ t('themeLight') }}</option>
+            <option value="dark">{{ t('themeDark') }}</option>
+          </select>
         </label>
         <fieldset>
           <legend>Gemini</legend>
