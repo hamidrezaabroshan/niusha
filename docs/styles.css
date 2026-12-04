@@ -335,3 +335,68 @@ body { background: linear-gradient(160deg, #e8f1ef, #f7f8f6 48%, #f0eef6); min-h
   .reply-panel { margin-inline: -10px; }
   main.shell { padding-inline: 10px; }
 }
+
+/* Accessibility: readable text, clear states, visible focus, system settings */
+:root { line-height: 1.6; --muted: #465a55; }
+.skip-link {
+  position: absolute; z-index: 20; inset-inline-start: 12px; inset-block-start: -200px;
+  padding: 10px 16px; border-radius: 10px; background: #fff; color: var(--ink); font-weight: 750;
+  box-shadow: 0 4px 16px #0b2b2540;
+}
+.skip-link:focus { inset-block-start: 12px; }
+:focus-visible { outline: 3px solid #0b6b5a; outline-offset: 2px; }
+.site-header :focus-visible { outline-color: #b4ead3; }
+
+/* No text smaller than about 15px. */
+.button, .segmented button { font-size: 1rem; }
+.button.compact, .status, .quiet, .notice, .field, .entry-actions, .mode-about,
+.browser-diagnostics summary, .keyboard-heading > span, .keyboard-toggle, .save-message,
+.conversation-footer .quiet, .rewrite strong { font-size: .95rem; }
+.credits a { font-size: .88rem; min-block-size: 40px; }
+
+/* Touch targets of at least 44px. */
+.segmented button, .button.compact, .keyboard-toggle, .size-picker button,
+.panel-heading .toggle-button, .check-row { min-block-size: 44px; }
+.size-picker button { min-inline-size: 44px; }
+
+/* Disabled controls stay readable; the dashed border marks them unavailable. */
+button:disabled, .button:disabled, .button.primary:disabled, .button.reply-primary:disabled:not(.active),
+.toggle-button:disabled {
+  opacity: 1; background: #e7ecea; border: 1px dashed #9aaba4; color: #4a5c56; box-shadow: none;
+}
+.site-header .settings-button:disabled { background: #254740; border-style: dashed; color: #d6e6df; }
+select:disabled { opacity: 1; background: #eef1f0; color: #4a5c56; }
+button:disabled .switch-track { background: #9aaba4; }
+
+/* Listening and reading are shown by more than colour: a ring, a filled status and a pulse. */
+.status-on { inline-size: fit-content; padding: 2px 12px 2px 10px; border-radius: 999px; background: #dcf1e5; color: #064a3e; }
+.reply-panel .status-on { background: var(--violet-soft); color: var(--violet); }
+.reply-panel .status-on .status-dot { background: var(--violet); outline-color: #d9d4f2; }
+.status-on .status-dot { inline-size: 10px; block-size: 10px; animation: status-pulse 1.6s ease-in-out infinite; }
+@keyframes status-pulse { 50% { outline-width: 6px; } }
+.caption-panel.listening { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal), 0 10px 32px -17px #21373740; }
+.reply-panel.reading { border-color: var(--violet); box-shadow: 0 0 0 2px var(--violet), 0 10px 32px -17px #21373740; }
+.button.primary.active { border: 2px solid #b5452f; color: #7a2a1c; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (prefers-contrast: more) {
+  :root { --muted: #26322f; --line: #7f978d; }
+  .caption-entry:not(:last-of-type) .caption-text { color: var(--ink); }
+  .button, .field select, .field input, textarea, .key { border-color: #52665f; }
+}
+@media (forced-colors: active) {
+  .switch-track { background: Canvas; border: 1px solid CanvasText; }
+  .switch-track::after { background: CanvasText; }
+  [aria-checked="true"] .switch-track { background: Highlight; }
+  .segmented button[aria-pressed="true"], .size-picker button[aria-pressed="true"], .key[aria-pressed="true"] {
+    forced-color-adjust: none; background: Highlight; color: HighlightText;
+  }
+  .status-dot, .brand-mark i, .wave i { background: CanvasText; }
+  .caption-panel.listening, .reply-panel.reading { outline: 3px solid Highlight; }
+  button:disabled { color: GrayText; border-color: GrayText; }
+}
+@media (max-width: 390px) {
+  .panel-controls button { font-size: .95rem; }
+}
