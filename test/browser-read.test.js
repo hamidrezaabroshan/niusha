@@ -8,7 +8,7 @@ test('browser reading moves on when Chrome never reports the end of an utterance
   globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
   globalThis.speechSynthesis = {
     speaking: false,
-    getVoices: () => [{ lang: 'fa-IR' }],
+    getVoices: () => [{ lang: 'en-US', voiceURI: 'en' }, { lang: 'fa-IR', voiceURI: 'dara' }, { lang: 'fa_IR', voiceURI: 'nava' }],
     speak(utterance) { this.speaking = true; spoken.push(utterance); },
     cancel() { this.speaking = false; cancels++; },
     resume() { resumes++; },
@@ -28,7 +28,9 @@ test('browser reading moves on when Chrome never reports the end of an utterance
     assert.equal(cancels, 1);
     assert.equal(spoken[0].onend, null);
 
-    const next = browserRead('ادامه', 'fa-IR', new AbortController().signal, () => {});
+    assert.equal(spoken[0].voice.voiceURI, 'dara');
+    const next = browserRead('ادامه', 'fa-IR', new AbortController().signal, () => {}, 'nava');
+    assert.equal(spoken[1].voice.voiceURI, 'nava');
     spoken[1].onend();
     await next;
     assert.equal(cancels, 1);

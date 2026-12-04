@@ -1,3 +1,5 @@
+// Tiny-Ava speakers for each reply language. The first one is the default.
+export const tinyAvaVoices = { 'fa-IR': ['mana', 'parisa', 'voa_man'], 'en-US': ['en_f2'] };
 let worker;
 let sequence = 0;
 // Requests waiting for the current worker, by id.
@@ -22,9 +24,10 @@ function startWorker() {
   return engine;
 }
 
-export async function tinyAvaBuffer(context, text, language, signal) {
+export async function tinyAvaBuffer(context, text, language, signal, voice) {
   signal.throwIfAborted();
-  if (!['fa-IR', 'en-US'].includes(language)) throw new Error('voice_missing');
+  const voices = tinyAvaVoices[language];
+  if (!voices) throw new Error('voice_missing');
   worker ??= startWorker();
   const engine = worker;
   const id = ++sequence;
@@ -41,7 +44,7 @@ export async function tinyAvaBuffer(context, text, language, signal) {
     };
     requests.set(id, { resolve: settle(resolve), reject: settle(reject) });
     signal.addEventListener('abort', abort, { once: true });
-    engine.postMessage({ id, text, voice: language === 'fa-IR' ? 'mana' : 'en_f2' });
+    engine.postMessage({ id, text, voice: voices.includes(voice) ? voice : voices[0] });
   });
   signal.throwIfAborted();
   const buffer = context.createBuffer(1, result.audio.length, result.sampleRate);

@@ -5,6 +5,8 @@ const AudioEngine = globalThis.AudioContext ?? globalThis.webkitAudioContext;
 // Chrome can keep a recognizer open that no longer delivers results. Recycle it after this
 // long without a result; during silence the restart is harmless.
 const RECOGNITION_STALL_MS = 12_000;
+// Chrome can also stop updating a long unfinished caption mid-speech without ever finalizing it.
+const UNFINISHED_STALL_MS = 4_000;
 const LIVE_SOCKET = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 
 export async function openMicrophone(signal, audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true }) {
@@ -99,8 +101,17 @@ export async function browserCaptions(language, callbacks, signal) {
     const engine = recognition;
     // Set when this code aborts the recognizer, so its late events cannot count as failures.
     let retired = false;
+    let stopping = false;
     function recycle(reason) {
       if (retired || engine !== recognition || !active || signal.aborted || finishing) return;
+      if (reason === 'no results' && pending && !stopping) {
+        // Ask the service to finalize the unfinished caption, then replace it if it does not end.
+        log?.('finalizing stalled caption');
+        stopping = true;
+        engine.stop();
+        awaitEnd();
+        return;
+      }
       log?.('recycling recognizer', { reason });
       retired = true;
       engine.abort();
@@ -113,7 +124,7 @@ export async function browserCaptions(language, callbacks, signal) {
     }
     function watchForStall() {
       clearTimeout(stallTimer);
-      stallTimer = setTimeout(() => recycle('no results'), RECOGNITION_STALL_MS);
+      stallTimer = setTimeout(() => recycle('no results'), pending ? UNFINISHED_STALL_MS : RECOGNITION_STALL_MS);
     }
     // Android Chrome can stay open after the first utterance without capturing another.
     if (/Android/i.test(globalThis.navigator?.userAgent ?? '')) {
@@ -134,7 +145,6 @@ export async function browserCaptions(language, callbacks, signal) {
     recognition.onresult = ({ resultIndex, results }) => {
       if (!active || signal.aborted) return;
       failures = 0;
-      if (!finishing) watchForStall();
       const previousFinalCount = finalCount;
       const finalTexts = callbacks.includeCaptionText?.() ? [] : undefined;
       while (finalCount < results.length && results[finalCount].isFinal) {
@@ -147,6 +157,7 @@ export async function browserCaptions(language, callbacks, signal) {
         interim.push(results[index][0].transcript.trim());
       }
       pending = interim.join(' ').trim();
+      if (!finishing && !stopping) watchForStall();
       log?.('result', {
         resultIndex,
         newFinals: finalCount - previousFinalCount,
@@ -196,7 +207,8 @@ export async function browserCaptions(language, callbacks, signal) {
     }
     recognition.onend = handleEnd;
     // Ignore late service events after a replacement recognizer takes ownership.
-    for (const name of ['onstart', 'onresult', 'onerror', 'onend', 'onaudioend', 'onspeechend']) {
+    for (const name of ['onstart', 'onresult', 'onerror', 'onend', 'onaudioend', 'onspeechend',
+      'onaudiostart', 'onsoundstart', 'onsoundend', 'onspeechstart', 'onnomatch']) {
       const handle = engine[name];
       if (handle) engine[name] = event => { if (engine === recognition && !retired) handle(event); };
     }
@@ -369,20 +381,26 @@ export async function geminiCaptions(language, callbacks, signal) {
   };
 }
 
-export function browserVoice(language) {
-  const voices = globalThis.speechSynthesis?.getVoices() ?? [];
+// Voices for a language: exact matches first, then other regions of the same language.
+export function matchVoices(voices, language) {
   const code = language.toLowerCase();
-  const base = code.split('-')[0];
-  return voices.find(voice => voice.lang.toLowerCase() === code)
-    ?? voices.find(voice => voice.lang.toLowerCase().split('-')[0] === base);
+  const tag = voice => voice.lang.toLowerCase().replace('_', '-');
+  const exact = voices.filter(voice => tag(voice) === code);
+  const related = voices.filter(voice => !exact.includes(voice) && tag(voice).split('-')[0] === code.split('-')[0]);
+  return [...exact, ...related];
+}
+
+export function browserVoice(language, voiceURI) {
+  const voices = matchVoices(globalThis.speechSynthesis?.getVoices() ?? [], language);
+  return voices.find(voice => voice.voiceURI === voiceURI) ?? voices[0];
 }
 
 // Chrome can garbage-collect an utterance that nothing references, and then never reports its end.
 const speaking = new Set();
 
-export function browserRead(text, language, signal, started) {
+export function browserRead(text, language, signal, started, voiceURI) {
   if (!globalThis.speechSynthesis || !globalThis.SpeechSynthesisUtterance) throw new Error('speech_missing');
-  const voice = browserVoice(language);
+  const voice = browserVoice(language, voiceURI);
   if (!voice) throw new Error('voice_missing');
   const synthesis = globalThis.speechSynthesis;
   return new Promise((resolve, reject) => {
@@ -436,7 +454,7 @@ export function createAudioPlayer(loadBuffer = geminiBuffer) {
       context ??= new AudioEngine();
       resumed = context.resume().then(() => true, () => false);
     },
-    async read(text, language, signal, started, progress) {
+    async read(text, language, signal, started, voice) {
       if (!context) throw new Error('audio_blocked');
       if (context.state !== 'running') {
         let timeout;
@@ -450,7 +468,7 @@ export function createAudioPlayer(loadBuffer = geminiBuffer) {
           clearTimeout(timeout);
         }
       }
-      const buffer = await loadBuffer(context, text, language, signal, progress);
+      const buffer = await loadBuffer(context, text, language, signal, voice);
       signal.throwIfAborted();
       await new Promise((resolve, reject) => {
         const source = context.createBufferSource();

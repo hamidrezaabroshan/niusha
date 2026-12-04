@@ -154,6 +154,13 @@
                 <option v-for="language in languages" :key="language" :value="language">{{ t(language) }}</option>
               </select>
             </label>
+            <label v-if="voiceOptions.length" class="field">
+              <span>{{ t('voice') }}</span>
+              <select v-model="selectedVoice">
+                <option value="">{{ t('automaticVoice') }}</option>
+                <option v-for="option in voiceOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+              </select>
+            </label>
             <button type="button" class="button toggle-button" role="switch" :aria-label="t('liveSpeech')"
               :aria-checked="liveSpeech" :disabled="offlineBlocked && !liveSpeech" @click="toggleSpeech">
               <span class="switch-track" aria-hidden="true"></span><span>{{ t('liveSpeech') }}</span>

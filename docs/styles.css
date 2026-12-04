@@ -265,3 +265,4 @@ body { background: linear-gradient(160deg, #e8f1ef, #f7f8f6 48%, #f0eef6); min-h
   .panel-heading h2 { font-size: 1.2rem; }
   .size-picker button { min-inline-size: 32px; min-block-size: 36px; }
 }
+.panel-controls { flex-wrap: wrap; }

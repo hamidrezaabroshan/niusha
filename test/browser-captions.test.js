@@ -103,7 +103,7 @@ test('browser captions retain interrupted speech and drain the final result on s
       const stalled = engine;
       stalled.onstart();
       if (cycle === 0) stalled.onresult({ results: [result('half a sentence')] });
-      t.mock.timers.tick(12_000);
+      for (let second = 0; second < 12; second++) t.mock.timers.tick(1000);
       stalled.onerror({ error: 'aborted' });
       stalled.onend();
       t.mock.timers.tick(0);
@@ -111,6 +111,13 @@ test('browser captions retain interrupted speech and drain the final result on s
     }
     assert.equal(stalledSession.signal.aborted, false);
     assert.deepEqual(stalledCaptions, ['half a sentence']);
+    // An unfinished caption that stops updating is finalized within seconds, well before the silence limit.
+    const speaking = engine;
+    speaking.onstart();
+    speaking.onresult({ results: [result('long unfinished')] });
+    for (let second = 0; second < 6; second++) t.mock.timers.tick(1000);
+    assert.notEqual(engine, speaking);
+    assert.deepEqual(stalledCaptions, ['half a sentence', 'long unfinished']);
     stalledSession.abort();
     t.mock.timers.reset();
 
@@ -120,7 +127,7 @@ test('browser captions retain interrupted speech and drain the final result on s
     await browserCaptions('fa-IR', { ...callbacks, final: text => androidCaptions.push(text) }, androidSession.signal);
     engine.onresult({ results: [result('سلام')] });
     engine.onspeechend();
-    assert.equal(stops, 2);
+    assert.equal(stops, 4); // Two more from finalizing the stalled captions above.
     engine.onresult({ results: [result('سلام', true)] });
     engine.onend();
     await new Promise(resolve => setTimeout(resolve, 10));

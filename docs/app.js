@@ -2,14 +2,14 @@ import { AUTOSAVE_INTERVAL, DEFAULT_LANGUAGE, LANGUAGES, REWRITE_LIMIT } from '.
 import { messages } from './i18n.js';
 import { downloadOfflineModels, hasOfflineModels, offlineAssetCount } from './offline-models.js';
 import { geminiRequest } from './gemini.js';
-import { browserCaptions, browserRead, browserVoice, createAudioPlayer, geminiCaptions, Recognition } from './speech.js';
+import { browserCaptions, browserRead, browserVoice, createAudioPlayer, geminiCaptions, matchVoices, Recognition } from './speech.js';
 import { moveSpeechCursor, nextChunk, typingPause } from './speech-text.js';
-import { tinyAvaBuffer } from './tiny-ava.js';
+import { tinyAvaBuffer, tinyAvaVoices } from './tiny-ava.js';
 import { offerAppInstallation, refreshAppFiles } from './pwa.js';
 import { shenavaCaptions } from './shenava.js';
 import { forgetKey, hasKey, loadRecovery, loadSettings, saveKey, saveRecovery, saveSettings } from './storage.js';
 
-const { computed, createApp, nextTick, onMounted, reactive, ref, watch } = globalThis.Vue;
+const { computed, createApp, nextTick, onMounted, reactive, ref, shallowRef, watch } = globalThis.Vue;
 const BROWSER_LOG_LIMIT = 1000;
 const LIVE_RETRY_DELAY = 5000;
 const RESTORE_AFTER_REFRESH = 'niusha:restore-after-refresh';
@@ -95,6 +95,31 @@ createApp({
     const voiceStatus = ref('readingIdle');
     const speechError = ref('');
     const browserVoiceAvailable = ref(false);
+    const installedVoices = shallowRef([]);
+    // Chosen voice for each speech mode and reply language, such as voices['browser:fa-IR'].
+    const voiceChoices = reactive(settings.voices && typeof settings.voices === 'object' ? { ...settings.voices } : {});
+    const voiceOptions = computed(() => {
+      if (mode.value === 'browser') {
+        return matchVoices(installedVoices.value, replyLanguage.value).map(voice => ({
+          value: voice.voiceURI, label: voice.localService ? voice.name : `${voice.name} (${t('onlineVoice')})`,
+        }));
+      }
+      if (mode.value === 'shenava') {
+        return (tinyAvaVoices[replyLanguage.value] ?? []).map(voice => ({ value: voice, label: t(`ava_${voice}`) }));
+      }
+      return [];
+    });
+    const selectedVoice = computed({
+      get() {
+        const choice = voiceChoices[`${mode.value}:${replyLanguage.value}`];
+        return voiceOptions.value.some(option => option.value === choice) ? choice : '';
+      },
+      set(value) {
+        const key = `${mode.value}:${replyLanguage.value}`;
+        if (value) voiceChoices[key] = value;
+        else delete voiceChoices[key];
+      },
+    });
     const liveSpeech = ref(false);
     const manualPending = ref(false);
     const settingsError = ref('');
@@ -147,6 +172,7 @@ createApp({
     }
 
     function updateVoice() {
+      installedVoices.value = globalThis.speechSynthesis?.getVoices() ?? [];
       browserVoiceAvailable.value = Boolean(browserVoice(replyLanguage.value));
     }
 
@@ -155,6 +181,7 @@ createApp({
         saveSettings({
           locale: locale.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
           replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, captionSize: captionSize.value,
+          voices: { ...voiceChoices },
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
         });
         settingsError.value = '';
@@ -330,7 +357,7 @@ createApp({
         await read(job.text, replyLanguage.value, controller.signal, () => {
           voiceStatus.value = 'reading';
           id = nextTurn++;
-        });
+        }, selectedVoice.value || undefined);
         if (activePlayback === playback && id !== undefined) addTurn('reply', job.text, id);
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -721,6 +748,7 @@ createApp({
     watch(simplifyEnabled, enabled => { if (!enabled) cancelSimplification(); });
     watch(correctEnabled, enabled => { if (!enabled) cancelCorrection(); });
     watch([locale, mode, spoken, replyLanguage, keyboardVisible, captionSize, simplifyEnabled, correctEnabled], savePreferences);
+    watch(voiceChoices, savePreferences, { deep: true });
 
     onMounted(async () => {
       hasOfflineModels().then(ready => {
@@ -763,7 +791,7 @@ createApp({
 
     return {
       t, locale, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
-      captionSizes, captionSize, newCaptionsBelow, captionsScrolled, showNewestCaptions,
+      captionSizes, captionSize, newCaptionsBelow, captionsScrolled, showNewestCaptions, voiceOptions, selectedVoice,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, interim, detected, voiceStatus,
       installDialog, appInstalled, refreshStatus, installApp, fullRefresh,
