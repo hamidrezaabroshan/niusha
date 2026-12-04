@@ -1,7 +1,7 @@
 export const messages = {
   fa: {
     name: 'نیوشا', tagline: 'گفت‌وگو با زیرنویس زنده و خواندن پاسخ', interface: 'زبانِ برنامه', settings: 'تنظیمات',
-    installApp: 'نصب برنامه', fullRefresh: 'بروزرسانی برنامه', refreshingApp: 'در حال بروزرسانی برنامه…',
+    installApp: 'نصب برنامه', fullRefresh: 'بروزرسانی', refreshingApp: 'در حال بروزرسانی برنامه…',
     refreshAppError: 'بروزرسانی انجام نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.',
     refreshSaveError: 'پیش‌نویس و گفت‌وگو ذخیره نشدند. صفحه باز ماند.',
     installApple: 'در آیفون یا آیپد، صفحه را در Safari باز کنید و از منوی اشتراک‌گذاری «افزودن به صفحهٔ اصلی» را بزنید. اگر «باز کردن به‌عنوان برنامهٔ وب» را می‌بینید، آن را روشن کنید.',
@@ -23,7 +23,7 @@ export const messages = {
     textSize: 'اندازهٔ متن زیرنویس', sizeNormal: 'متن معمولی', sizeLarge: 'متن بزرگ', sizeXLarge: 'متن خیلی بزرگ',
     aboutMode: 'دربارهٔ این حالت', noVoices: 'صدایی برای این زبان نصب نیست', geminiVoice: 'صدای Gemini (Kore)', voice: 'صدا', automaticVoice: 'صدای خودکار', onlineVoice: 'آنلاین',
     ava_mana: 'مانا', ava_parisa: 'پریسا', ava_voa_man: 'صدای مرد (VOA)', ava_en_f2: 'زن انگلیسی‌زبان',
-    newCaptions: 'زیرنویس تازه', needsModels: 'ابتدا مدل‌های آفلاین را از بالای صفحه دانلود کنید.', appSection: 'برنامه',
+    newCaptions: 'زیرنویس تازه', needsModels: 'ابتدا مدل‌های آفلاین را از بالای صفحه دانلود کنید.',
     captions: 'زیرنویس زنده', captionHelp: 'گفتارِ طرف مقابل را اینجا بخوانید.', spokenLanguage: 'زبان گفتار',
     auto: 'تشخیص خودکار', detected: 'زبان تشخیص داده‌شده', listen: 'شروع شنیدن', stopListen: 'توقف شنیدن',
     finishingCaptions: 'در حال تکمیل زیرنویس…', listening: 'میکروفون روشن است', connecting: 'در حال راه‌اندازی میکروفون…', micOff: 'میکروفون خاموش است',
@@ -85,7 +85,7 @@ export const messages = {
   },
   en: {
     name: 'Niusha', tagline: 'Live captions and spoken replies', interface: 'Interface language', settings: 'Settings',
-    installApp: 'Install app', fullRefresh: 'Update app', refreshingApp: 'Updating app…',
+    installApp: 'Install app', fullRefresh: 'Update', refreshingApp: 'Updating app…',
     refreshAppError: 'Update failed. Check your internet connection and try again.',
     refreshSaveError: 'The conversation and draft could not be saved. This page stayed open.',
     installApple: 'On iPhone or iPad, open this page in Safari and choose Add to Home Screen from the Share menu. Turn on Open as Web App if offered.',
@@ -107,7 +107,7 @@ export const messages = {
     textSize: 'Caption text size', sizeNormal: 'Normal text', sizeLarge: 'Large text', sizeXLarge: 'Extra large text',
     aboutMode: 'About this mode', noVoices: 'No voice installed for this language', geminiVoice: 'Gemini voice (Kore)', voice: 'Voice', automaticVoice: 'Automatic voice', onlineVoice: 'online',
     ava_mana: 'Mana', ava_parisa: 'Parisa', ava_voa_man: 'Man (VOA)', ava_en_f2: 'English woman',
-    newCaptions: 'New captions', needsModels: 'Download the offline models at the top of the page first.', appSection: 'App',
+    newCaptions: 'New captions', needsModels: 'Download the offline models at the top of the page first.',
     captions: 'Live transcription', captionHelp: 'Read what the other person says.', spokenLanguage: 'Spoken language',
     auto: 'Auto detect', detected: 'Detected language', listen: 'Start listening', stopListen: 'Stop listening',
     finishingCaptions: 'Finishing the last caption…', listening: 'Microphone is listening', connecting: 'Starting microphone…', micOff: 'Microphone is off',

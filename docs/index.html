@@ -26,6 +26,8 @@
         <div class="header-actions">
           <button v-if="!appInstalled" type="button" class="button plain settings-button"
             @click="installApp">{{ t('installApp') }}</button>
+          <button type="button" class="button plain settings-button" :disabled="refreshStatus === 'refreshingApp'"
+            @click="fullRefresh">{{ t('fullRefresh') }}</button>
           <button type="button" class="button plain settings-button" @click="settingsDialog.showModal()">{{ t('settings') }}</button>
         </div>
       </div>
@@ -236,11 +238,6 @@
           <span>{{ t('interface') }}</span>
           <select v-model="locale"><option value="fa" lang="fa">فارسی</option><option value="en" lang="en">English</option></select>
         </label>
-        <fieldset>
-          <legend>{{ t('appSection') }}</legend>
-          <button type="button" class="button plain" :disabled="refreshStatus === 'refreshingApp'"
-            @click="settingsDialog.close(); fullRefresh()">{{ t('fullRefresh') }}</button>
-        </fieldset>
         <fieldset>
           <legend>Gemini</legend>
           <label class="check-row"><input type="checkbox" v-model="simplifyEnabled">{{ t('simplifySetting') }}</label>

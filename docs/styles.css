@@ -260,6 +260,9 @@ body { background: linear-gradient(160deg, #e8f1ef, #f7f8f6 48%, #f0eef6); min-h
   .header-actions .settings-button { min-block-size: 40px; padding-inline: 10px; font-size: .84rem; }
 }
 @media (max-width: 420px) {
+  .header-inner { gap: 8px; }
+  .header-actions { gap: 4px; }
+  .header-actions .settings-button { padding-inline: 7px; font-size: .78rem; }
   .panel-heading { gap: 9px; }
   .panel-heading h2 { font-size: 1.2rem; }
   .size-picker button { min-inline-size: 32px; min-block-size: 36px; }
