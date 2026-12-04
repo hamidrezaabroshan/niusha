@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+test('browser reading moves on when Chrome never reports the end of an utterance', async t => {
+  const spoken = [];
+  let cancels = 0;
+  let resumes = 0;
+  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  globalThis.speechSynthesis = {
+    speaking: false,
+    getVoices: () => [{ lang: 'fa-IR' }],
+    speak(utterance) { this.speaking = true; spoken.push(utterance); },
+    cancel() { this.speaking = false; cancels++; },
+    resume() { resumes++; },
+  };
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  try {
+    const { browserRead } = await import('../docs/speech.js');
+    let started = 0;
+    const reading = browserRead('سلام دوست من', 'fa-IR', new AbortController().signal, () => started++);
+    spoken[0].onstart();
+    t.mock.timers.tick(10_000);
+    assert.equal(resumes, 1);
+    // No end event arrives: the reading finishes on its deadline instead of blocking the queue.
+    t.mock.timers.tick(10_000);
+    await reading;
+    assert.equal(started, 1);
+    assert.equal(cancels, 1);
+    assert.equal(spoken[0].onend, null);
+
+    const next = browserRead('ادامه', 'fa-IR', new AbortController().signal, () => {});
+    spoken[1].onend();
+    await next;
+    assert.equal(cancels, 1);
+
+    const stop = new AbortController();
+    const stopped = browserRead('متن طولانی', 'fa-IR', stop.signal, () => {});
+    stop.abort();
+    await assert.rejects(stopped, { name: 'AbortError' });
+    assert.equal(cancels, 2);
+  } finally {
+    t.mock.timers.reset();
+    delete globalThis.speechSynthesis;
+    delete globalThis.SpeechSynthesisUtterance;
+  }
+});

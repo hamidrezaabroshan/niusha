@@ -377,26 +377,47 @@ export function browserVoice(language) {
     ?? voices.find(voice => voice.lang.toLowerCase().split('-')[0] === base);
 }
 
+// Chrome can garbage-collect an utterance that nothing references, and then never reports its end.
+const speaking = new Set();
+
 export function browserRead(text, language, signal, started) {
   if (!globalThis.speechSynthesis || !globalThis.SpeechSynthesisUtterance) throw new Error('speech_missing');
   const voice = browserVoice(language);
   if (!voice) throw new Error('voice_missing');
+  const synthesis = globalThis.speechSynthesis;
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.voice = voice;
     utterance.lang = language;
-    const cleanup = () => signal.removeEventListener('abort', cancel);
+    speaking.add(utterance);
+    let keepAlive;
+    let deadline;
+    const cleanup = () => {
+      speaking.delete(utterance);
+      clearInterval(keepAlive);
+      clearTimeout(deadline);
+      signal.removeEventListener('abort', cancel);
+      utterance.onstart = utterance.onend = utterance.onerror = null;
+    };
     const cancel = () => {
-      globalThis.speechSynthesis.cancel();
       cleanup();
+      synthesis.cancel();
       reject(signal.reason);
     };
     utterance.onstart = () => { if (!signal.aborted) started(); };
     utterance.onend = () => { cleanup(); resolve(); };
     utterance.onerror = () => { cleanup(); reject(new Error('speech_failed')); };
     signal.addEventListener('abort', cancel, { once: true });
-    globalThis.speechSynthesis.speak(utterance);
+    synthesis.speak(utterance);
+    // Chrome's online voices pause after about 15 seconds unless speech is resumed.
+    keepAlive = setInterval(() => { if (synthesis.speaking) synthesis.resume(); }, 10_000);
+    // If the end is never reported, move on so later text in the queue is still read.
+    deadline = setTimeout(() => {
+      cleanup();
+      synthesis.cancel();
+      resolve();
+    }, 10_000 + Array.from(text).length * 300);
   });
 }
 
