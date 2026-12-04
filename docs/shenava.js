@@ -70,7 +70,7 @@ export async function shenavaCaptions(callbacks, signal) {
     };
     worker.onerror = () => { if (!signal.aborted) callbacks.error('shenava_unavailable'); };
     await resumed;
-    await context.audioWorklet.addModule(new URL('./microphone.js', import.meta.url));
+    await context.audioWorklet.addModule(new URL('./pcm-worklet.js', import.meta.url));
     signal.throwIfAborted();
     const source = context.createMediaStreamSource(stream);
     worklet = new AudioWorkletNode(context, 'niusha-mic', { channelCount: 1 });

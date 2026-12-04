@@ -2,6 +2,9 @@ import { geminiRequest } from './gemini.js';
 
 export const Recognition = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
 const AudioEngine = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+// Chrome can keep a recognizer open that no longer delivers results. Recycle it after this
+// long without a result; during silence the restart is harmless.
+const RECOGNITION_STALL_MS = 12_000;
 const LIVE_SOCKET = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 
 export async function openMicrophone(signal, audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true }) {
@@ -49,6 +52,7 @@ export async function browserCaptions(language, callbacks, signal) {
   let recognition;
   let endTimer;
   let timer;
+  let stallTimer;
   let active = false;
   let finishing = false;
   let finalCount = 0;
@@ -76,6 +80,7 @@ export async function browserCaptions(language, callbacks, signal) {
     log?.('session closed', { abortingRecognition: active });
     clearTimeout(timer);
     clearTimeout(endTimer);
+    clearTimeout(stallTimer);
     flush();
     if (active) recognition.abort();
   }, { once: true });
@@ -92,13 +97,23 @@ export async function browserCaptions(language, callbacks, signal) {
     }
 
     const engine = recognition;
+    // Set when this code aborts the recognizer, so its late events cannot count as failures.
+    let retired = false;
+    function recycle(reason) {
+      if (retired || engine !== recognition || !active || signal.aborted || finishing) return;
+      log?.('recycling recognizer', { reason });
+      retired = true;
+      engine.abort();
+      handleEnd();
+    }
     function awaitEnd() {
       if (!active || signal.aborted || finishing) return;
       clearTimeout(endTimer);
-      endTimer = setTimeout(() => {
-        engine.abort();
-        if (active) engine.onend();
-      }, 1200);
+      endTimer = setTimeout(() => recycle('end timed out'), 1200);
+    }
+    function watchForStall() {
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => recycle('no results'), RECOGNITION_STALL_MS);
     }
     // Android Chrome can stay open after the first utterance without capturing another.
     if (/Android/i.test(globalThis.navigator?.userAgent ?? '')) {
@@ -112,11 +127,14 @@ export async function browserCaptions(language, callbacks, signal) {
     engine.onaudioend = () => { log?.('audioend'); awaitEnd(); };
     recognition.onstart = () => {
       log?.('start');
-      if (!signal.aborted && !finishing) callbacks.ready();
+      if (signal.aborted || finishing) return;
+      watchForStall();
+      callbacks.ready();
     };
     recognition.onresult = ({ resultIndex, results }) => {
       if (!active || signal.aborted) return;
       failures = 0;
+      if (!finishing) watchForStall();
       const previousFinalCount = finalCount;
       const finalTexts = callbacks.includeCaptionText?.() ? [] : undefined;
       while (finalCount < results.length && results[finalCount].isFinal) {
@@ -159,11 +177,12 @@ export async function browserCaptions(language, callbacks, signal) {
       log?.('session failed', { status });
       callbacks.error(status);
     };
-    recognition.onend = () => {
+    function handleEnd() {
       log?.('end', { finishing, closed: signal.aborted, totalFinals: finalCount });
       if (!active) return;
       active = false;
       clearTimeout(endTimer);
+      clearTimeout(stallTimer);
       if (signal.aborted) return;
       flush();
       if (finishing) {
@@ -174,11 +193,12 @@ export async function browserCaptions(language, callbacks, signal) {
       log?.('restart scheduled', { delayMs: retryDelay, consecutiveFailures: failures });
       timer = setTimeout(start, retryDelay);
       retryDelay = 0;
-    };
+    }
+    recognition.onend = handleEnd;
     // Ignore late service events after a replacement recognizer takes ownership.
-    for (const name of ['onstart', 'onresult', 'onerror', 'onend', 'onaudioend']) {
+    for (const name of ['onstart', 'onresult', 'onerror', 'onend', 'onaudioend', 'onspeechend']) {
       const handle = engine[name];
-      engine[name] = event => { if (engine === recognition) handle(event); };
+      if (handle) engine[name] = event => { if (engine === recognition && !retired) handle(event); };
     }
   }
   function start() {
@@ -193,7 +213,12 @@ export async function browserCaptions(language, callbacks, signal) {
     } catch (error) {
       log?.('start threw', { name: error.name });
       const blocked = error.name === 'NotAllowedError' || error.name === 'SecurityError';
-      callbacks.error(blocked ? 'mic_permission' : 'recognition_failed');
+      if (blocked || failures >= 3) {
+        callbacks.error(blocked ? 'mic_permission' : 'recognition_failed');
+        return;
+      }
+      // A replacement recognizer can briefly refuse to start while the previous one shuts down.
+      timer = setTimeout(start, 250 * 2 ** failures++);
     }
   }
   start();
@@ -203,6 +228,7 @@ export async function browserCaptions(language, callbacks, signal) {
     finishing = true;
     log?.('stop requested', { active });
     clearTimeout(timer);
+    clearTimeout(stallTimer);
     if (!active) return callbacks.ended();
     clearTimeout(endTimer);
     recognition.stop();
@@ -243,7 +269,7 @@ export async function geminiCaptions(language, callbacks, signal) {
       track.addEventListener('ended', () => { if (!signal.aborted) callbacks.error('mic_missing'); });
     }
     await resumed;
-    await context.audioWorklet.addModule(new URL('./microphone.js', import.meta.url));
+    await context.audioWorklet.addModule(new URL('./pcm-worklet.js', import.meta.url));
     signal.throwIfAborted();
     const { token, setup } = await geminiRequest('live-token', { language }, signal);
     signal.throwIfAborted();

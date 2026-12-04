@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shenavaCaptions } from './docs/shenava.js';
+import { shenavaCaptions } from '../docs/shenava.js';
 
 test('Rizeh streams each chunk once and drains committed words on stop', async t => {
   let port;

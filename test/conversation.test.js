@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { REWRITE_LIMIT, SPEECH_LIMIT } from './docs/config.js';
-import { downloadOfflineModels, hasOfflineModels, offlineAssetCount, readOfflineAssets, shenavaAssets } from './docs/offline-models.js';
-import { moveSpeechCursor, nextChunk, typingPause } from './docs/speech-text.js';
-import { loadRecovery, saveRecovery } from './docs/storage.js';
-import worker from './worker.js';
+import { REWRITE_LIMIT, SPEECH_LIMIT } from '../docs/config.js';
+import { downloadOfflineModels, hasOfflineModels, offlineAssetCount, readOfflineAssets, shenavaAssets } from '../docs/offline-models.js';
+import { moveSpeechCursor, nextChunk, typingPause } from '../docs/speech-text.js';
+import { loadRecovery, saveRecovery } from '../docs/storage.js';
+import worker from '../worker.js';
 
 test('live speech waits through ordinary spaces and reads a sentence or a typing pause', () => {
   for (const text of ['سلام ', 'سلام حال شما ', 'سلام حال شما چطور است']) assert.equal(nextChunk(text), '');

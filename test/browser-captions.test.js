@@ -20,7 +20,7 @@ test('browser captions retain interrupted speech and drain the final result on s
     abort() {}
   };
   try {
-    const { browserCaptions } = await import('./docs/speech.js');
+    const { browserCaptions } = await import('../docs/speech.js');
     const session = new AbortController();
     const captions = [];
     let interim;
@@ -94,6 +94,26 @@ test('browser captions retain interrupted speech and drain the final result on s
     assert.equal(captions.at(-1), 'in progress');
     quietSession.abort();
 
+    // A recognizer that stops delivering results is replaced, and its own abort errors never end the session.
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const stalledSession = new AbortController();
+    const stalledCaptions = [];
+    await browserCaptions('fa-IR', { ...callbacks, final: text => stalledCaptions.push(text) }, stalledSession.signal);
+    for (let cycle = 0; cycle < 5; cycle++) {
+      const stalled = engine;
+      stalled.onstart();
+      if (cycle === 0) stalled.onresult({ results: [result('half a sentence')] });
+      t.mock.timers.tick(12_000);
+      stalled.onerror({ error: 'aborted' });
+      stalled.onend();
+      t.mock.timers.tick(0);
+      assert.notEqual(engine, stalled);
+    }
+    assert.equal(stalledSession.signal.aborted, false);
+    assert.deepEqual(stalledCaptions, ['half a sentence']);
+    stalledSession.abort();
+    t.mock.timers.reset();
+
     t.mock.getter(Object.getPrototypeOf(globalThis.navigator), 'userAgent', () => 'Chrome Android');
     const androidSession = new AbortController();
     const androidCaptions = [];
@@ -122,7 +142,7 @@ test('browser captions retain interrupted speech and drain the final result on s
     latePermission.resolve({ getTracks: () => [{ stop: releaseMic }] });
     await assert.rejects(cancelledStart, { name: 'AbortError' });
     assert.equal(starts, startsBeforeDenied);
-    assert.equal(releaseMic.mock.callCount(), 4);
+    assert.equal(releaseMic.mock.callCount(), 5);
   } finally {
     delete navigator.mediaDevices;
     delete globalThis.SpeechRecognition;

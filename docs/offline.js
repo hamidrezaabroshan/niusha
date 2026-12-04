@@ -1,7 +1,10 @@
+// Service worker: caches the app shell for offline launch. Keep this filename:
+// installed copies check this URL for updates.
+
 const start = new URL(self.registration.scope);
-const shellCache = 'niusha-shell-v3-' + start.href;
+const shellCache = 'niusha-shell-v4-' + start.href;
 const paths = [
-  './', 'app.js', 'config.js', 'gemini.js', 'i18n.js', 'microphone.js', 'offline-models.js',
+  './', 'app.js', 'config.js', 'gemini.js', 'i18n.js', 'pcm-worklet.js', 'offline-models.js',
   'pwa.js', 'shenava.js', 'shenava-worker.js', 'speech.js', 'speech-text.js', 'storage.js',
   'styles.css', 'tiny-ava.js', 'tiny-ava-worker.js', 'manifest.webmanifest', 'icon-192.png',
   'icon-512.png', 'vendor/vue-3.5.46.global.prod.js', 'vendor/vazirmatn.woff2',
@@ -34,6 +37,7 @@ self.addEventListener('activate', event => {
   event.waitUntil(Promise.all([
     caches.delete('niusha-shell-v1-' + start.href),
     caches.delete('niusha-shell-v2-' + start.href),
+    caches.delete('niusha-shell-v3-' + start.href),
   ]).then(() => self.clients.claim()));
 });
 
