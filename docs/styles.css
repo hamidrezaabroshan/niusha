@@ -308,7 +308,8 @@ body { background: linear-gradient(160deg, #e8f1ef, #f7f8f6 48%, #f0eef6); min-h
   /* One screen: captions take the space left above the reply editor and scroll inside. */
   #app { display: flex; flex-direction: column; block-size: 100dvh; }
   #app > .site-header { flex: none; }
-  main.shell { flex: 1 1 0; min-block-size: 0; overflow-y: auto; display: flex; flex-direction: column; padding-block: 8px 0; }
+  main.shell { flex: 1 1 0; min-block-size: 0; overflow-y: auto; display: flex; flex-direction: column; padding-block: 8px 0;
+    inline-size: 100%; padding-inline: max(14px, calc((100% - 560px) / 2)); overflow-x: hidden; }
   .conversation { flex: 1 0 auto; display: flex; flex-direction: column; }
   .caption-panel { flex: 1 1 0; min-block-size: min-content; }
   .caption-area { flex: 1 1 0; min-block-size: 160px; }
@@ -332,4 +333,5 @@ body { background: linear-gradient(160deg, #e8f1ef, #f7f8f6 48%, #f0eef6); min-h
 }
 @media (max-width: 390px) {
   .reply-panel { margin-inline: -10px; }
+  main.shell { padding-inline: 10px; }
 }
