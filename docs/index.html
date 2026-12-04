@@ -29,15 +29,24 @@
         <div class="mode-controls">
           <h2 id="mode-title">{{ t('mode') }}</h2>
           <div class="segmented" role="group" :aria-label="t('mode')">
+            <button type="button" :aria-pressed="mode === 'shenava'" @click="chooseMode('shenava')">{{ t('shenava') }}</button>
             <button type="button" :aria-pressed="mode === 'browser'" @click="chooseMode('browser')">{{ t('browser') }}</button>
             <button type="button" :aria-pressed="mode === 'gemini'" @click="chooseMode('gemini')">{{ t('gemini') }}</button>
-            <button type="button" :aria-pressed="mode === 'shenava'" @click="chooseMode('shenava')">{{ t('shenava') }}</button>
           </div>
         </div>
         <p>{{ t(`${mode}Info`) }}
           <a v-if="mode === 'shenava'" href="https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5" target="_blank" rel="noopener noreferrer">{{ t('shenavaModelLink') }}</a>
           <a v-if="mode === 'shenava'" href="https://huggingface.co/mehdi-hf/tiny-ava" target="_blank" rel="noopener noreferrer" dir="ltr">Powered by tiny-ava (Mehdi Allahyari / OncillaAI)</a>
         </p>
+        <div v-if="mode === 'shenava'" class="offline-download">
+          <button v-if="offlineStatus !== 'offlineReady'" type="button" class="button primary"
+            :disabled="offlineStatus === 'offlineChecking' || offlineStatus === 'offlineDownloading'"
+            @click="prepareOfflineModels">{{ t('offlineDownload') }}</button>
+          <p class="status" :class="{ 'status-on': offlineStatus === 'offlineReady', error: offlineStatus === 'offline_download_error' }"
+            role="status">{{ t(offlineStatus) }}</p>
+          <progress v-if="offlineStatus === 'offlineDownloading'" :aria-label="t('offlineDownloading')"
+            :value="downloadedAssets" :max="offlineAssetCount"></progress>
+        </div>
       </section>
 
       <div class="conversation">
@@ -56,7 +65,7 @@
             </label>
             <button type="button" class="button primary" :class="{ active: listening !== 'micOff' }"
               :aria-label="t(listening === 'micOff' ? 'listen' : 'stopListen')" :aria-pressed="listening !== 'micOff'"
-              @click="toggleListening">
+              :disabled="offlineBlocked && listening === 'micOff'" @click="toggleListening">
               <span class="mic-icon" aria-hidden="true"></span>{{ t(listening === 'micOff' ? 'listen' : 'stopListen') }}
             </button>
           </div>
@@ -64,10 +73,6 @@
             <span class="status-dot" aria-hidden="true"></span>{{ t(listening) }}
             <span v-if="spoken === 'auto' && detected" class="detected">{{ t('detected') }} · {{ languageLabel(detected) }}</span>
           </div>
-          <label class="model-progress" v-if="listening === 'shenavaLoading'">
-            <span>{{ t('loadingModel') }} · Shenava <b v-if="captionProgress != null">{{ Math.round(captionProgress * 100) }}%</b></span>
-            <progress max="1" :value="captionProgress ?? undefined"></progress>
-          </label>
           <p v-if="listeningError || (mode === 'browser' && !browserRecognitionAvailable)" class="notice error" role="alert">
             {{ t(listeningError || 'recognition_missing') }}
           </p>
@@ -128,17 +133,13 @@
               </select>
             </label>
             <button type="button" class="button toggle-button" role="switch" :aria-label="t('liveSpeech')"
-              :aria-checked="liveSpeech" @click="toggleSpeech">
+              :aria-checked="liveSpeech" :disabled="offlineBlocked && !liveSpeech" @click="toggleSpeech">
               <span class="switch-track" aria-hidden="true"></span><span>{{ t('liveSpeech') }}</span>
             </button>
           </div>
           <div class="status" :class="{ 'status-on': voiceStatus === 'reading' }" role="status">
             <span class="status-dot" aria-hidden="true"></span>{{ t(voiceStatus) }}
           </div>
-          <label class="model-progress" v-if="mode === 'shenava' && voiceStatus === 'preparing'">
-            <span>{{ t('loadingModel') }} · Tiny-Ava <b v-if="replyProgress != null">{{ Math.round(replyProgress * 100) }}%</b></span>
-            <progress max="1" :value="replyProgress ?? undefined"></progress>
-          </label>
           <p v-if="speechError || (mode === 'browser' && !browserVoiceAvailable)" class="notice error" role="status">
             {{ t(speechError || 'voice_missing') }}
           </p>
@@ -147,7 +148,7 @@
             @input="input" @compositionstart="compositionStart" @compositionend="compositionEnd"></textarea>
           <div class="reply-actions">
             <button type="button" class="button primary reply-primary" :class="{ active: manualPending }"
-              :disabled="!draft.trim() && !manualPending" @click="readNow">
+              :disabled="(offlineBlocked || !draft.trim()) && !manualPending" @click="readNow">
               <span aria-hidden="true">{{ manualPending ? '■' : (locale === 'fa' ? '◂' : '▸') }}</span>
               {{ t(manualPending ? 'stopRead' : 'read') }}
             </button>

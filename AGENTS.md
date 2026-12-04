@@ -12,7 +12,7 @@ Help a Deaf or hard-of-hearing person converse with a hearing person. The hearin
 
 ### Speech mode
 
-- Let the user choose **Browser speech** or **Gemini speech**. Browser speech uses the browser's recognition and synthesis APIs. Gemini speech uses Gemini for streaming transcription and text-to-speech. Both modes offer the same optional Gemini text rewrites.
+- Default to **Offline speech** with Shenava for Persian captions and Tiny-Ava for Persian and English replies. Provide one **Download offline models** button to save both models and their runtimes in the browser before use. Let the user also choose **Browser speech** or **Gemini speech**. Browser speech uses the browser's recognition and synthesis APIs. Gemini speech uses Gemini for streaming transcription and text-to-speech. Both modes offer the same optional Gemini text rewrites.
 - Show which mode is active and explain before activation that Gemini speech sends microphone audio for transcription and reply text for synthesis. Leave the chosen mode in place when a feature is unavailable so the user can decide whether to switch.
 
 ### Live transcription
@@ -26,7 +26,7 @@ Help a Deaf or hard-of-hearing person converse with a hearing person. The hearin
 - Provide an editable reply box for the Deaf or hard-of-hearing person. A physical keyboard and an on-screen keyboard both edit the same reply.
 - Use the selected mode to read the typed reply aloud for the hearing person. Check that it provides a voice for the selected reply language. Explain any missing speech capability and keep the reply editor usable.
 - A **Live speech** toggle lets the user opt in to speech while typing. It starts off. Read a completed sentence as soon as it is ready. If the user pauses before finishing a sentence, read the pending text once the pause is long enough. Adjust that threshold using the user's recent typing pace, with more time for slower typing. Use the same behavior for physical and on-screen typing.
-- Give live speech a fixed character limit per spoken chunk. If uninterrupted typing reaches that limit before a sentence ends or a pause triggers playback, read a chunk up to the limit. Prefer a word boundary and carry the remaining text forward. Speak each pending part once in live mode. Turning **Live speech** off stops current playback and clears queued speech and pending timers.
+- Give live speech a fixed character limit per spoken chunk. If uninterrupted typing reaches that limit before a sentence ends or a pause triggers playback, wait for the next space, then read a chunk up to the limit. Prefer a word boundary and carry the remaining text forward. Speak each pending part once in live mode. Turning **Live speech** off stops current playback and clears queued speech and pending timers.
 - The proposed **Read now** button reads the current reply on demand, including when live speech is off. **Stop reading** stops an on-demand reading. Manual and live playback share one voice queue so they cannot speak over each other.
 
 ### Optional Gemini rewrites
@@ -60,7 +60,7 @@ Help a Deaf or hard-of-hearing person converse with a hearing person. The hearin
 
 1. Live speech combines sentence completion and an adaptive typing pause. Confirm the separate **Read now** control. Set the language-model limit and its unit, the live speech character limit, and the autosave interval.
 2. Choose the first device and languages after the interaction is agreed. Confirm which languages are needed for captions, typing, on-screen keys, voices, and rewriting. Include a right-to-left layout if needed.
-3. Verify speech recognition and available voices in Chrome and Edge for the target languages before choosing the supported browsers. Verify Gemini transcription, language detection, synthesis, and availability for the intended rollout. Confirm where each mode processes audio and text. Offline speech engines are outside the current plan because of quality and device requirements.
+3. Verify speech recognition and available voices in Chrome and Edge for the target languages before choosing the supported browsers. Verify Gemini transcription, language detection, synthesis, and availability for the intended rollout. Confirm where each mode processes audio and text. Verify offline model downloads, cache reuse, and speech quality on the intended devices.
 
 ## Minimal development and deployment setup
 

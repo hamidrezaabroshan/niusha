@@ -1,5 +1,6 @@
 import { AUTOSAVE_INTERVAL, DEFAULT_LANGUAGE, LANGUAGES, REWRITE_LIMIT } from './config.js';
 import { messages } from './i18n.js';
+import { downloadOfflineModels, hasOfflineModels, offlineAssetCount } from './offline-models.js';
 import { geminiRequest } from './gemini.js';
 import { browserCaptions, browserRead, browserVoice, createAudioPlayer, geminiCaptions, Recognition } from './speech.js';
 import { moveSpeechCursor, nextChunk, typingPause } from './speech-text.js';
@@ -102,8 +103,9 @@ createApp({
     const simplifiedCaptions = reactive(new Map());
     const player = createAudioPlayer();
     const offlinePlayer = createAudioPlayer(tinyAvaBuffer);
-    const captionProgress = ref(null);
-    const replyProgress = ref(null);
+    const offlineStatus = ref('offlineChecking');
+    const downloadedAssets = ref(0);
+    const offlineBlocked = computed(() => mode.value === 'shenava' && offlineStatus.value !== 'offlineReady');
     let nextTurn = 1;
     let recoveryCopy;
     let recoveryDirty = false;
@@ -120,6 +122,18 @@ createApp({
     let lastTypedAt = 0;
     let recentIntervals = [];
     let composing = false;
+
+    async function prepareOfflineModels() {
+      if (offlineStatus.value === 'offlineDownloading') return;
+      offlineStatus.value = 'offlineDownloading';
+      downloadedAssets.value = 0;
+      try {
+        await downloadOfflineModels(count => { downloadedAssets.value = count; });
+        offlineStatus.value = 'offlineReady';
+      } catch {
+        offlineStatus.value = 'offline_download_error';
+      }
+    }
 
     function updateVoice() {
       browserVoiceAvailable.value = Boolean(browserVoice(replyLanguage.value));
@@ -200,21 +214,24 @@ createApp({
         stopListening();
         return;
       }
+      if (offlineBlocked.value) return;
       const session = new AbortController();
       listeningSession = session;
       finishCaptions = undefined;
-      captionProgress.value = null;
       listening.value = 'connecting';
       const current = action => value => { if (listeningSession === session) action(value); };
       const callbacks = {
-        progress: current(value => { captionProgress.value = value; }),
         ended: current(stopListening),
         ready: current(() => { listening.value = 'listening'; }),
         connecting: current(status => { listening.value = status ?? 'connecting'; }),
         interim: current(text => { scrollCaptions(); interim.value = text; }),
         final: current(text => { scrollCaptions(); addTurn('caption', text); }),
         detected: current(language => { detected.value = language; }),
-        error: current(code => { stopListening(); listeningError.value = code; }),
+        error: current(code => {
+          stopListening();
+          if (code === 'offline_missing') offlineStatus.value = 'offlineNeedsDownload';
+          listeningError.value = code;
+        }),
       };
       try {
         if (mode.value === 'browser') {
@@ -273,17 +290,20 @@ createApp({
       voiceStatus.value = 'preparing';
       let id;
       try {
-        replyProgress.value = null;
         const read = mode.value === 'shenava' ? offlinePlayer.read : mode.value === 'gemini' ? player.read : browserRead;
         await read(job.text, replyLanguage.value, controller.signal, () => {
           voiceStatus.value = 'reading';
           id = nextTurn++;
-        }, value => { if (!controller.signal.aborted) replyProgress.value = value; });
+        });
         if (activePlayback === playback && id !== undefined) addTurn('reply', job.text, id);
       } catch (error) {
         if (!controller.signal.aborted) {
           speechError.value = errorCode(error, mode.value === 'gemini' ? 'gemini_unavailable' : 'speech_failed');
           playbackQueue = [];
+          if (speechError.value === 'offline_missing') {
+            offlineStatus.value = 'offlineNeedsDownload';
+            stopLiveSpeech();
+          }
         }
       } finally {
         if (activePlayback === playback) {
@@ -295,10 +315,11 @@ createApp({
     }
 
     function queueSpeech(text, kind) {
-      if (text.trim()) playbackQueue.push({ text: text.trim(), kind });
+      if (/[^\s\p{P}]/u.test(text)) playbackQueue.push({ text: text.trim(), kind });
     }
 
     function speechReady() {
+      if (offlineBlocked.value) return false;
       speechError.value = '';
       try {
         if (mode.value === 'gemini') {
@@ -381,7 +402,7 @@ createApp({
       if (liveSpeech.value) {
         const now = performance.now();
         const elapsed = now - lastTypedAt;
-        if (lastTypedAt && elapsed < 3000) recentIntervals = [...recentIntervals.slice(-6), elapsed];
+        if (lastTypedAt && elapsed < 4500) recentIntervals = [...recentIntervals.slice(-6), elapsed];
         lastTypedAt = now;
         speakPending();
         if (draft.value.slice(spokenCursor).trim()) typingTimer = setTimeout(() => speakPending(true), typingPause(recentIntervals));
@@ -626,6 +647,9 @@ createApp({
     watch([locale, mode, spoken, replyLanguage, keyboardVisible, simplifyEnabled, correctEnabled], savePreferences);
 
     onMounted(async () => {
+      hasOfflineModels().then(ready => {
+        offlineStatus.value = ready ? 'offlineReady' : 'offlineNeedsDownload';
+      }).catch(() => { offlineStatus.value = 'offline_download_error'; });
       updateVoice();
       globalThis.speechSynthesis?.addEventListener('voiceschanged', updateVoice);
       try {
@@ -656,7 +680,8 @@ createApp({
       t, locale, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, interim, detected, voiceStatus,
-      captionProgress, replyProgress, speechError, browserVoiceAvailable, browserRecognitionAvailable: Boolean(Recognition), liveSpeech,
+      offlineStatus, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
+      speechError, browserVoiceAvailable, browserRecognitionAvailable: Boolean(Recognition), liveSpeech,
       hasBrowserLog, browserLogStatus, includeBrowserLogText, exportBrowserLog,
       manualPending, settingsError, recoveryStatus, saveStatus, fileName, saving, canPickFile, keyInput, keySaved,
       keyBusy, keyStatus, simplify, correct, simplifiedCaptions, toggleListening, chooseMode, enableGemini,

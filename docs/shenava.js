@@ -40,17 +40,14 @@ export async function shenavaCaptions(callbacks, signal) {
         if (error) reject(error);
         else resolve();
       }
-      worker.onmessage = ({ data }) => {
-        if ('progress' in data) callbacks.progress?.(data.progress);
-        else finish(data.ready ? null : new Error('shenava_unavailable'));
-      };
+      worker.onmessage = ({ data }) => finish(data.ready ? null : new Error(data.error));
       worker.onerror = () => finish(new Error('shenava_unavailable'));
       worker.postMessage({ load: true });
     });
     signal.throwIfAborted();
     worker.onmessage = ({ data }) => {
       if (signal.aborted) return;
-      if (data.error) callbacks.error('shenava_unavailable');
+      if (data.error) callbacks.error(data.error);
       else {
         queuedSamples -= data.consumed ?? 0;
         for (const event of data.events) {

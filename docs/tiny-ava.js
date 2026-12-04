@@ -1,7 +1,7 @@
 let worker;
 let sequence = 0;
 
-export async function tinyAvaBuffer(context, text, language, signal, progress) {
+export async function tinyAvaBuffer(context, text, language, signal) {
   signal.throwIfAborted();
   if (!['fa-IR', 'en-US'].includes(language)) throw new Error('voice_missing');
   worker ??= new Worker(new URL('./tiny-ava-worker.js', import.meta.url));
@@ -20,14 +20,13 @@ export async function tinyAvaBuffer(context, text, language, signal, progress) {
       discard(new Error('ava_unavailable'));
     };
     engine.onmessage = ({ data }) => {
-      if (data.type === 'status') progress?.(data.progress);
       if (data.id !== id || !['done', 'error'].includes(data.type)) return;
       signal.removeEventListener('abort', abort);
       engine.onmessage = engine.onerror = null;
-      if (data.type === 'error') discard(new Error('ava_unavailable'));
+      if (data.type === 'error') discard(new Error(data.code));
       else resolve(data);
     };
-    engine.postMessage({ type: 'speak', id, text, voice: language === 'fa-IR' ? 'mana' : 'en_f2' });
+    engine.postMessage({ id, text, voice: language === 'fa-IR' ? 'mana' : 'en_f2' });
   });
   signal.throwIfAborted();
   const buffer = context.createBuffer(1, result.audio.length, result.sampleRate);

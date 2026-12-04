@@ -1,20 +1,76 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REWRITE_LIMIT, SPEECH_LIMIT } from './docs/config.js';
+import { downloadOfflineModels, hasOfflineModels, offlineAssetCount, readOfflineAssets, shenavaAssets } from './docs/offline-models.js';
 import { moveSpeechCursor, nextChunk, typingPause } from './docs/speech-text.js';
 import { loadRecovery, saveRecovery } from './docs/storage.js';
 import worker from './worker.js';
 
-test('live speech breaks at Persian punctuation, pauses, and Unicode limits', () => {
-  assert.equal(nextChunk('حالت چطور است؟ خوبم'), 'حالت چطور است؟');
-  assert.equal(nextChunk('پاسخ ناتمام'), '');
+test('live speech waits through ordinary spaces and reads a sentence or a typing pause', () => {
+  for (const text of ['سلام ', 'سلام حال شما ', 'سلام حال شما چطور است']) assert.equal(nextChunk(text), '');
+  assert.equal(nextChunk('سلام حال شما چطور است؟ خوبم'), 'سلام حال شما چطور است؟');
+  assert.equal(nextChunk('این یک جمله است.'), 'این یک جمله است.');
+  assert.equal(nextChunk('قیمت 3.14 دلار'), '');
   assert.equal(nextChunk('پاسخ ناتمام', true), 'پاسخ ناتمام');
-  const text = 'مدرسه '.repeat(40) + '🌱';
-  const first = nextChunk(text, false, 178);
+  assert.ok(typingPause([420, 450, 400]) > typingPause([80, 70, 90]));
+  assert.ok(typingPause([80, 70, 90]) >= 1800);
+});
+
+test('live speech at the Unicode limit waits for a space and leaves the remainder pending', () => {
+  const text = 'مدرسه '.repeat(40) + 'خانه';
+  assert.equal(nextChunk(text, false, 178), '');
+  const first = nextChunk(text + ' ', false, 178);
   assert.ok(first.endsWith(' '));
   assert.ok(Array.from(first).length <= 178);
-  assert.equal(nextChunk('🌱'.repeat(181)), '🌱'.repeat(SPEECH_LIMIT));
-  assert.ok(typingPause([420, 450, 400]) > typingPause([80, 70, 90]));
+  assert.equal(nextChunk('🌱'.repeat(SPEECH_LIMIT + 1)), '');
+  assert.equal(nextChunk('🌱'.repeat(SPEECH_LIMIT + 1) + ' '), '🌱'.repeat(SPEECH_LIMIT));
+  assert.equal(nextChunk('  سلام ', false, 6), '');
+  assert.equal(nextChunk('🌱'.repeat(SPEECH_LIMIT + 1) + '.', false), '🌱'.repeat(SPEECH_LIMIT));
+  const pending = 'سلام تهران بزرگ ';
+  const chunk = nextChunk(pending, false, 9);
+  assert.equal(chunk, 'سلام ');
+  assert.equal(pending.slice(chunk.length), 'تهران بزرگ ');
+});
+
+test('offline model download resumes missing files and both runs use the saved assets', async t => {
+  const stores = new Map();
+  const previousCaches = globalThis.caches;
+  globalThis.caches = {
+    async open(name) {
+      if (!stores.has(name)) stores.set(name, new Map());
+      const files = stores.get(name);
+      return {
+        match: async url => files.get(url)?.clone(),
+        put: async (url, response) => files.set(url, response),
+      };
+    },
+    async match(url, { cacheName }) {
+      return stores.get(cacheName)?.get(url)?.clone();
+    },
+  };
+  t.after(() => {
+    if (previousCaches) globalThis.caches = previousCaches;
+    else delete globalThis.caches;
+  });
+  const failedUrl = shenavaAssets.urls[1];
+  let fail = true;
+  const fetch = t.mock.method(globalThis, 'fetch', async url =>
+    fail && url === failedUrl ? new Response(null, { status: 503 }) : new Response(url)
+  );
+  const progress = [];
+  assert.equal(await hasOfflineModels(), false);
+  await assert.rejects(downloadOfflineModels(count => progress.push(count)), /offline_download_error/);
+  assert.deepEqual(progress, [1]);
+  await assert.rejects(readOfflineAssets(shenavaAssets), /offline_missing/);
+
+  fail = false;
+  await downloadOfflineModels(() => {});
+  assert.equal(await hasOfflineModels(), true);
+  assert.equal(fetch.mock.callCount(), offlineAssetCount + 1);
+  await downloadOfflineModels(() => {});
+  const assets = await readOfflineAssets(shenavaAssets);
+  assert.deepEqual(await Promise.all(assets.map(asset => asset.text())), shenavaAssets.urls);
+  assert.equal(fetch.mock.callCount(), offlineAssetCount + 1);
 });
 
 test('editing earlier spoken text preserves the boundary of pending text', () => {

@@ -2,18 +2,6 @@
 // tiny-ava v2 Web Worker: Unified 4-Voice Bilingual (FA + EN) 100% In-Browser TTS
 // Models: tiny-ava-v2.onnx (34.4 MB) + persian-g2p-tiny int8 ONNX (8.4 MB) + lexicon_en.tsv (3.3 MB)
 
-const ORT_CDN = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
-importScripts(ORT_CDN + "ort.wasm.min.js");
-
-const CACHE_NAME = "niusha-tiny-ava-v2-1";
-const CACHE_URLS = [
-  "https://huggingface.co/spaces/mehdi-hf/tiny-ava-demo/resolve/32c6b37876370eb3bab73c77fbfb81e54b2c4b48/assets/g2p/g2p_encoder.onnx",
-  "https://huggingface.co/spaces/mehdi-hf/tiny-ava-demo/resolve/32c6b37876370eb3bab73c77fbfb81e54b2c4b48/assets/g2p/g2p_decoder.onnx",
-  "https://huggingface.co/spaces/mehdi-hf/tiny-ava-demo/resolve/32c6b37876370eb3bab73c77fbfb81e54b2c4b48/assets/lexicon_en.tsv",
-  "https://huggingface.co/spaces/mehdi-hf/tiny-ava-demo/resolve/32c6b37876370eb3bab73c77fbfb81e54b2c4b48/assets/tiny-ava-v2.onnx",
-];
-// Byte lengths of the four assets at the pinned demo revision.
-const ASSET_BYTES = [3459754, 5305604, 3454357, 36034045];
 const SAMPLE_RATE = 24000;
 const PEAK = 0.99;
 
@@ -62,83 +50,34 @@ const utf8Enc = new TextEncoder();
 const utf8Dec = new TextDecoder("utf-8", { fatal: false });
 
 let g2pEncSess = null, g2pDecSess = null, ttsSess = null, enLex = null;
-let cancelledId = -1;
-
-function sendStatus(text, progress = null) {
-  postMessage({ type: "status", text, progress });
-}
-
-async function isCached() {
-  try {
-    const store = await caches.open(CACHE_NAME);
-    const hits = await Promise.all(CACHE_URLS.map((u) => store.match(u)));
-    return hits.every(Boolean);
-  } catch (_) { return false; }
-}
-
-async function fetchBytes(url, label, baseP, spanP) {
-  let store = null;
-  try {
-    store = await caches.open(CACHE_NAME);
-    const hit = await store.match(url);
-    if (hit) {
-      sendStatus(`${label} (cached)`, baseP + spanP);
-      return new Uint8Array(await hit.arrayBuffer());
-    }
-  } catch (_) { store = null; }
-
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error(`HTTP ${resp.status} fetching ${url}`);
-  const total = Number(resp.headers.get("content-length")) || ASSET_BYTES[CACHE_URLS.indexOf(url)];
-  if (!resp.body || !total) {
-    sendStatus(label, null);
-    const buf = new Uint8Array(await resp.arrayBuffer());
-    if (store) await store.put(url, new Response(buf)).catch(() => {});
-    sendStatus(label, baseP + spanP);
-    return buf;
-  }
-  const reader = resp.body.getReader();
-  const chunks = [];
-  let got = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    got += value.length;
-    sendStatus(label, baseP + spanP * Math.min(1, got / total));
-  }
-  const out = new Uint8Array(got);
-  let off = 0;
-  for (const c of chunks) { out.set(c, off); off += c.length; }
-  if (store) await store.put(url, new Response(out)).catch(() => {});
-  return out;
-}
 
 async function loadAll() {
-  if (ttsSess && g2pEncSess && g2pDecSess && enLex) {
-    postMessage({ type: "ready" });
-    return;
+  if (ttsSess) return;
+  const { ortAssets, readOfflineAssets, tinyAvaAssets } = await import('./offline-models.js');
+  const [script, module, binary] = await readOfflineAssets(ortAssets);
+  const [scriptUrl, moduleUrl, wasmUrl] = (await Promise.all([script.blob(), module.blob(), binary.blob()]))
+    .map(blob => URL.createObjectURL(blob));
+  try {
+    importScripts(scriptUrl);
+    // The ONNX loader cannot resolve a relative WASM URL from a blob module.
+    ort.env.wasm.wasmPaths = { mjs: moduleUrl, wasm: wasmUrl };
+    ort.env.wasm.numThreads = 1;
+
+    const assets = await readOfflineAssets(tinyAvaAssets);
+    const [encoder, decoder, lexicon, model] = assets;
+    enLex = new Map();
+    for (const line of (await lexicon.text()).split("\n")) {
+      const tab = line.indexOf("\t");
+      if (tab > 0) enLex.set(line.slice(0, tab), line.slice(tab + 1).trim());
+    }
+    g2pEncSess = await ort.InferenceSession.create(await encoder.arrayBuffer(), { executionProviders: ["wasm"] });
+    g2pDecSess = await ort.InferenceSession.create(await decoder.arrayBuffer(), { executionProviders: ["wasm"] });
+    ttsSess = await ort.InferenceSession.create(await model.arrayBuffer(), { executionProviders: ["wasm"] });
+  } finally {
+    URL.revokeObjectURL(scriptUrl);
+    URL.revokeObjectURL(moduleUrl);
+    URL.revokeObjectURL(wasmUrl);
   }
-  ort.env.wasm.wasmPaths = ORT_CDN;
-  ort.env.wasm.numThreads = 1;
-
-  const encBytes = await fetchBytes(CACHE_URLS[0], "Loading Persian G2P encoder (3.5 MB)", 0.0, 0.12);
-  const decBytes = await fetchBytes(CACHE_URLS[1], "Loading Persian G2P decoder (5.3 MB)", 0.12, 0.16);
-  const lexBytes = await fetchBytes(CACHE_URLS[2], "Loading English lexicon (3.3 MB)", 0.28, 0.10);
-  const ttsBytes = await fetchBytes(CACHE_URLS[3], "Loading tiny-ava v2 4-voice model (34.4 MB)", 0.38, 0.54);
-
-  sendStatus("Initializing ONNX Runtime Web...", 0.94);
-  enLex = new Map();
-  for (const line of utf8Dec.decode(lexBytes).split("\n")) {
-    const t = line.indexOf("\t");
-    if (t > 0) enLex.set(line.slice(0, t), line.slice(t + 1).trim());
-  }
-  g2pEncSess = await ort.InferenceSession.create(encBytes, { executionProviders: ["wasm"] });
-  g2pDecSess = await ort.InferenceSession.create(decBytes, { executionProviders: ["wasm"] });
-  ttsSess = await ort.InferenceSession.create(ttsBytes, { executionProviders: ["wasm"] });
-
-  sendStatus("Ready — all 4 voices loaded locally.", 1.0);
-  postMessage({ type: "ready" });
 }
 
 function normalizeText(text) {
@@ -149,21 +88,6 @@ function normalizeText(text) {
   out = out.replace(/\.{3,}/g, "…").replace(/-{2,}|\s-\s/g, "—");
   out = out.replace(/\u200c+/g, "\u200c").replace(/\s+\u200c|\u200c\s+/g, " ");
   return out.replace(/\s+/g, " ").trim();
-}
-
-function splitSentences(text) {
-  const cleaned = text.replace(/[\s\ufeff]+/g, " ").trim();
-  if (!cleaned) return [];
-  const raw = cleaned.split(/(?<=[.!؟?…]["')\]»]?)\s+/).map(s => s.trim()).filter(s => /[\p{L}\p{N}]/u.test(s));
-  // Split long sentences (> 95 chars) at commas/semicolons so first audio streams in ~120ms!
-  const out = [];
-  for (const s of raw) {
-    if (s.length <= 95) { out.push(s); continue; }
-    const clauses = s.split(/(?<=[،,؛;:—])\s+/).map(c => c.trim()).filter(c => /[\p{L}\p{N}]/u.test(c));
-    if (clauses.length > 1) out.push(...clauses);
-    else out.push(s);
-  }
-  return out;
 }
 
 function ensureMark(text) {
@@ -371,102 +295,24 @@ function limitPeak(wave) {
   return out;
 }
 
-self.onmessage = async (ev) => {
-  const msg = ev.data;
+self.onmessage = async ({ data: { id, text, voice } }) => {
   try {
-    if (msg.type === "check_cache") {
-      const cached = await isCached();
-      postMessage({ type: "cache_status", cached });
-      if (cached) await loadAll();
-      return;
-    }
-    if (msg.type === "clear_cache") {
-      await caches.delete(CACHE_NAME);
-      g2pEncSess = null; g2pDecSess = null; ttsSess = null; enLex = null;
-      postMessage({ type: "cache_cleared" });
-      return;
-    }
-    if (msg.type === "load") { await loadAll(); return; }
-    if (msg.type === "cancel") { cancelledId = msg.id; return; }
-    if (msg.type === "speak") {
-      const { id, text, voice = "parisa", speed = 1.0, pitchShift = 0.0, pitchRange = 1.05 } = msg;
-      await loadAll();
-      const voiceId = BigInt(Math.max(0, VOICES.indexOf(voice)));
-      const sents = splitSentences(text);
-      if (!sents.length) { postMessage({ type: "error", id, message: "Please enter text." }); return; }
+    await loadAll();
+    const ph = await phonemizeSentence(text);
+    if (!ph) throw new Error("Nothing pronounceable found in text.");
 
-      const tStart = performance.now();
-      let g2pMs = 0, ttsMs = 0, firstAudioMs = null;
-      const waves = [], allPhones = [];
-
-      for (let i = 0; i < sents.length; i++) {
-        if (cancelledId === id) return;
-        sendStatus(`Streaming chunk ${i + 1} / ${sents.length}...`);
-        const t0 = performance.now();
-        const ph = await phonemizeSentence(sents[i]);
-        g2pMs += performance.now() - t0;
-        if (!ph) continue;
-
-        const t1 = performance.now();
-        const n = ph.ids.length;
-        const out = await ttsSess.run({
-          tokens: new ort.Tensor("int64", BigInt64Array.from(ph.ids.map(BigInt)), [1, n]),
-          stress: new ort.Tensor("int64", BigInt64Array.from(ph.stress.map(BigInt)), [1, n]),
-          voice: new ort.Tensor("int64", BigInt64Array.from([voiceId]), [1]),
-          speed: new ort.Tensor("float32", Float32Array.from([speed]), [1]),
-          pitch_shift: new ort.Tensor("float32", Float32Array.from([pitchShift]), [1]),
-          pitch_range: new ort.Tensor("float32", Float32Array.from([pitchRange]), [1]),
-        });
-        ttsMs += performance.now() - t1;
-        const cleanWave = limitPeak(out.audio.data);
-        waves.push(cleanWave);
-        allPhones.push(ph.syms.join(" "));
-
-        if (firstAudioMs === null) firstAudioMs = performance.now() - tStart;
-        // Stream chunk immediately to main thread for instant Web Audio playback!
-        const chunkCopy = new Float32Array(cleanWave);
-        postMessage(
-          {
-            type: "chunk",
-            id,
-            index: i,
-            total: sents.length,
-            audio: chunkCopy,
-            sampleRate: SAMPLE_RATE,
-            ttfbSec: firstAudioMs / 1000,
-          },
-          [chunkCopy.buffer]
-        );
-      }
-
-      if (!waves.length) {
-        postMessage({ type: "error", id, message: "Nothing pronounceable found in text." });
-        return;
-      }
-
-      const gap = Math.round(SAMPLE_RATE * 0.10);
-      let totalLen = 0;
-      waves.forEach((w, idx) => { totalLen += w.length + (idx < waves.length - 1 ? gap : 0); });
-      const full = new Float32Array(totalLen);
-      let off = 0;
-      waves.forEach((w, idx) => { full.set(w, off); off += w.length + (idx < waves.length - 1 ? gap : 0); });
-      const totalMs = performance.now() - tStart;
-
-      postMessage({
-        type: "done", id, audio: full, sampleRate: SAMPLE_RATE,
-        stats: {
-          audioSec: totalLen / SAMPLE_RATE,
-          totalSec: totalMs / 1000,
-          ttfbSec: (firstAudioMs || totalMs) / 1000,
-          g2pSec: g2pMs / 1000,
-          ttsSec: ttsMs / 1000,
-          sentences: waves.length,
-          voice,
-        },
-        phones: allPhones.join("\n"),
-      }, [full.buffer]);
-    }
-  } catch (err) {
-    postMessage({ type: "error", id: msg.id, message: String(err && err.message ? err.message : err) });
+    const n = ph.ids.length;
+    const out = await ttsSess.run({
+      tokens: new ort.Tensor("int64", BigInt64Array.from(ph.ids.map(BigInt)), [1, n]),
+      stress: new ort.Tensor("int64", BigInt64Array.from(ph.stress.map(BigInt)), [1, n]),
+      voice: new ort.Tensor("int64", BigInt64Array.from([BigInt(VOICES.indexOf(voice))]), [1]),
+      speed: new ort.Tensor("float32", Float32Array.of(1), [1]),
+      pitch_shift: new ort.Tensor("float32", Float32Array.of(0), [1]),
+      pitch_range: new ort.Tensor("float32", Float32Array.of(1.05), [1]),
+    });
+    const audio = new Float32Array(limitPeak(out.audio.data));
+    postMessage({ type: "done", id, audio, sampleRate: SAMPLE_RATE }, [audio.buffer]);
+  } catch (error) {
+    postMessage({ type: "error", id, code: error.message === "offline_missing" ? "offline_missing" : "ava_unavailable" });
   }
 };
