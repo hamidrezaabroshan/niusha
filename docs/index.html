@@ -34,19 +34,14 @@
     <main class="shell">
       <p v-if="refreshStatus" class="notice" :class="{ error: refreshStatus !== 'refreshingApp' }"
         role="status">{{ t(refreshStatus) }}</p>
-      <section class="mode-bar" aria-labelledby="mode-title">
+      <section class="mode-bar" :aria-label="t('mode')">
         <div class="mode-controls">
-          <h2 id="mode-title">{{ t('mode') }}</h2>
           <div class="segmented" role="group" :aria-label="t('mode')">
             <button type="button" :aria-pressed="mode === 'shenava'" @click="chooseMode('shenava')">{{ t('shenava') }}</button>
             <button type="button" :aria-pressed="mode === 'browser'" @click="chooseMode('browser')">{{ t('browser') }}</button>
             <button type="button" :aria-pressed="mode === 'gemini'" @click="chooseMode('gemini')">{{ t('gemini') }}</button>
           </div>
         </div>
-        <p>{{ t(`${mode}Info`) }}
-          <a v-if="mode === 'shenava'" href="https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5" target="_blank" rel="noopener noreferrer">{{ t('shenavaModelLink') }}</a>
-          <a v-if="mode === 'shenava'" href="https://huggingface.co/mehdi-hf/tiny-ava" target="_blank" rel="noopener noreferrer" dir="ltr">Powered by tiny-ava (Mehdi Allahyari / OncillaAI)</a>
-        </p>
         <div v-if="mode === 'shenava'" class="offline-download">
           <button v-if="offlineStatus !== 'offlineReady'" type="button" class="button primary"
             :disabled="offlineStatus === 'offlineChecking' || offlineStatus === 'offlineDownloading'"
@@ -56,13 +51,19 @@
           <progress v-if="offlineStatus === 'offlineDownloading'" :aria-label="t('offlineDownloading')"
             :value="downloadedAssets" :max="offlineAssetCount"></progress>
         </div>
+        <details class="mode-about">
+          <summary>{{ t('aboutMode') }}</summary>
+          <p>{{ t(`${mode}Info`) }}
+            <a v-if="mode === 'shenava'" href="https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5" target="_blank" rel="noopener noreferrer">{{ t('shenavaModelLink') }}</a>
+            <a v-if="mode === 'shenava'" href="https://huggingface.co/mehdi-hf/tiny-ava" target="_blank" rel="noopener noreferrer" dir="ltr">Powered by tiny-ava (Mehdi Allahyari / OncillaAI)</a>
+          </p>
+        </details>
       </section>
 
       <div class="conversation">
         <section class="panel caption-panel" aria-labelledby="caption-title">
           <header class="panel-heading">
-            <div class="panel-icon caption-icon" aria-hidden="true"><i></i><i></i><i></i></div>
-            <div><h2 id="caption-title">{{ t('captions') }}</h2><p>{{ t('captionHelp') }}</p></div>
+            <h2 id="caption-title">{{ t('captions') }}</h2>
             <div class="size-picker" role="group" :aria-label="t('textSize')">
               <button v-for="size in captionSizes" :key="size" type="button" :class="'size-' + size"
                 :aria-pressed="captionSize === size" :aria-label="t({ normal: 'sizeNormal', large: 'sizeLarge', xlarge: 'sizeXLarge' }[size])"
@@ -71,7 +72,7 @@
             </div>
           </header>
           <div class="panel-controls">
-            <label class="field">
+            <label class="field inline">
               <span>{{ t('spokenLanguage') }}</span>
               <select v-model="spoken" :disabled="mode === 'shenava'">
                 <option v-for="language in spokenLanguages" :key="language" :value="language">{{ t(language) }}</option>
@@ -144,29 +145,28 @@
 
         <section class="panel reply-panel" aria-labelledby="reply-title">
           <header class="panel-heading">
-            <div class="panel-icon reply-icon" aria-hidden="true"><i></i><i></i><i></i></div>
-            <div><h2 id="reply-title">{{ t('reply') }}</h2><p>{{ t('replyHelp') }}</p></div>
+            <h2 id="reply-title">{{ t('reply') }}</h2>
+            <button type="button" class="button toggle-button" role="switch" :aria-label="t('liveSpeech')"
+              :aria-checked="liveSpeech" :disabled="offlineBlocked && !liveSpeech" @click="toggleSpeech">
+              <span class="switch-track" aria-hidden="true"></span><span>{{ t('liveSpeech') }}</span>
+            </button>
           </header>
-          <div class="panel-controls">
-            <label class="field">
+          <div class="panel-controls reply-options">
+            <label class="field inline">
               <span>{{ t('replyLanguage') }}</span>
               <select v-model="replyLanguage">
                 <option v-for="language in languages" :key="language" :value="language">{{ t(language) }}</option>
               </select>
             </label>
-            <label v-if="voiceOptions.length" class="field">
+            <label class="field inline">
               <span>{{ t('voice') }}</span>
-              <select v-model="selectedVoice">
-                <option value="">{{ t('automaticVoice') }}</option>
+              <select v-model="selectedVoice" :disabled="!voiceOptions.length">
+                <option value="">{{ t(mode === 'gemini' ? 'geminiVoice' : voiceOptions.length ? 'automaticVoice' : 'noVoices') }}</option>
                 <option v-for="option in voiceOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
               </select>
             </label>
-            <button type="button" class="button toggle-button" role="switch" :aria-label="t('liveSpeech')"
-              :aria-checked="liveSpeech" :disabled="offlineBlocked && !liveSpeech" @click="toggleSpeech">
-              <span class="switch-track" aria-hidden="true"></span><span>{{ t('liveSpeech') }}</span>
-            </button>
           </div>
-          <div class="status" :class="{ 'status-on': voiceStatus === 'reading' }" role="status">
+          <div class="status" :class="{ 'status-on': voiceStatus === 'reading', idle: voiceStatus === 'readingIdle' }" role="status">
             <span class="status-dot" aria-hidden="true"></span>{{ t(voiceStatus) }}
           </div>
           <p v-if="offlineBlocked" class="quiet hint">{{ t('needsModels') }}</p>
