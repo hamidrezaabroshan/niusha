@@ -194,6 +194,9 @@ dialog::backdrop { background: #10282099; }
 .check-row input { accent-color: var(--teal); inline-size: 20px; block-size: 20px; }
 .dialog-body form > p, .dialog-body form > .dialog-actions { margin-block-start: 8px; }
 
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  .keyboard-section { display: none; }
+}
 @media (max-width: 760px) {
   .shell { width: min(100% - 28px, 560px); }
   .site-header { padding-block: 17px; }
@@ -212,8 +215,6 @@ dialog::backdrop { background: #10282099; }
   .brand p { font-size: .77rem; }
   .panel-controls { gap: 7px; }
   .panel-controls button { padding-inline: 8px; font-size: .82rem; }
-  .key-row { gap: 3px; }
-  .key { font-size: .94rem; }
 }
 
 /* Conversation workspace */

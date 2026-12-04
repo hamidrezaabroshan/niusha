@@ -1,8 +1,8 @@
 export const messages = {
   fa: {
     name: 'نیوشا', tagline: 'گفت‌وگو با زیرنویس زنده و خواندن پاسخ', interface: 'زبانِ برنامه', settings: 'تنظیمات',
-    installApp: 'نصب برنامه', fullRefresh: 'بازخوانی کامل', refreshingApp: 'در حال تازه‌کردن فایل‌های برنامه…',
-    refreshAppError: 'بازخوانی انجام نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.',
+    installApp: 'نصب برنامه', fullRefresh: 'بروزرسانی برنامه', refreshingApp: 'در حال بروزرسانی برنامه…',
+    refreshAppError: 'بروزرسانی انجام نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.',
     refreshSaveError: 'پیش‌نویس و گفت‌وگو ذخیره نشدند. صفحه باز ماند.',
     installApple: 'در آیفون یا آیپد، صفحه را در Safari باز کنید و از منوی اشتراک‌گذاری «افزودن به صفحهٔ اصلی» را بزنید. اگر «باز کردن به‌عنوان برنامهٔ وب» را می‌بینید، آن را روشن کنید.',
     installBrowser: 'در کروم و اج، از منوی مرورگر «نصب برنامه» یا «افزودن به صفحهٔ اصلی» را انتخاب کنید.',
@@ -77,8 +77,8 @@ export const messages = {
   },
   en: {
     name: 'Niusha', tagline: 'Live captions and spoken replies', interface: 'Interface language', settings: 'Settings',
-    installApp: 'Install app', fullRefresh: 'Full refresh', refreshingApp: 'Refreshing app files…',
-    refreshAppError: 'Refresh failed. Check your internet connection and try again.',
+    installApp: 'Install app', fullRefresh: 'Update app', refreshingApp: 'Updating app…',
+    refreshAppError: 'Update failed. Check your internet connection and try again.',
     refreshSaveError: 'The conversation and draft could not be saved. This page stayed open.',
     installApple: 'On iPhone or iPad, open this page in Safari and choose Add to Home Screen from the Share menu. Turn on Open as Web App if offered.',
     installBrowser: 'In Chrome or Edge, choose Install app or Add to Home Screen from the browser menu.',
