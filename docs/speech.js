@@ -7,6 +7,11 @@ const AudioEngine = globalThis.AudioContext ?? globalThis.webkitAudioContext;
 const RECOGNITION_STALL_MS = 12_000;
 // Chrome can also stop updating a long unfinished caption mid-speech without ever finalizing it.
 const UNFINISHED_STALL_MS = 4_000;
+// Phone browsers handle continuous recognition badly: Android Chrome stops delivering new
+// results or rewrites the result list after the first utterance. There, recognize one
+// utterance per recognizer and start a new one after each ends.
+const phoneBrowser = () => /Android|iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent ?? '')
+  || globalThis.navigator?.userAgentData?.mobile === true;
 const LIVE_SOCKET = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 
 export async function openMicrophone(signal, audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true }) {
@@ -61,11 +66,12 @@ export async function browserCaptions(language, callbacks, signal) {
   let pending = '';
   let failures = 0;
   let retryDelay = 0;
+  const continuous = !phoneBrowser();
 
   log?.('session opened', {
     language,
     api: Recognition === globalThis.SpeechRecognition ? 'SpeechRecognition' : 'webkitSpeechRecognition',
-    continuous: true,
+    continuous,
     interimResults: true,
   });
 
@@ -90,7 +96,7 @@ export async function browserCaptions(language, callbacks, signal) {
   function configure() {
     recognition = new Recognition();
     recognition.lang = language;
-    recognition.continuous = true;
+    recognition.continuous = continuous;
     recognition.interimResults = true;
     if (log) {
       for (const event of ['audiostart', 'soundstart', 'soundend', 'speechstart', 'speechend', 'nomatch']) {
@@ -145,6 +151,9 @@ export async function browserCaptions(language, callbacks, signal) {
     recognition.onresult = ({ resultIndex, results }) => {
       if (!active || signal.aborted) return;
       failures = 0;
+      // Some phone browsers restart or rewrite the result list; follow it rather than wait
+      // for indexes that never arrive.
+      if (resultIndex < finalCount) finalCount = resultIndex;
       const previousFinalCount = finalCount;
       const finalTexts = callbacks.includeCaptionText?.() ? [] : undefined;
       while (finalCount < results.length && results[finalCount].isFinal) {

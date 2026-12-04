@@ -131,9 +131,12 @@ test('browser captions retain interrupted speech and drain the final result on s
     engine.onresult({ results: [result('سلام', true)] });
     engine.onend();
     await new Promise(resolve => setTimeout(resolve, 10));
-    engine.onresult({ results: [result('خوبی؟', true)] });
+    assert.equal(engine.continuous, false);
+    engine.onresult({ resultIndex: 0, results: [result('خوبی؟', true)] });
+    // A rewritten result list keeps producing captions instead of going silent.
+    engine.onresult({ resultIndex: 0, results: [result('ممنون', true)] });
     androidSession.abort();
-    assert.deepEqual(androidCaptions, ['سلام', 'خوبی؟']);
+    assert.deepEqual(androidCaptions, ['سلام', 'خوبی؟', 'ممنون']);
     assert.equal(info.mock.callCount(), entries.length);
 
     const startsBeforeDenied = starts;
