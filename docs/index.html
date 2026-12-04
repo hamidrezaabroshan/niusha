@@ -26,8 +26,6 @@
         <div class="header-actions">
           <button v-if="!appInstalled" type="button" class="button plain settings-button"
             @click="installApp">{{ t('installApp') }}</button>
-          <button type="button" class="button plain settings-button" :disabled="refreshStatus === 'refreshingApp'"
-            @click="fullRefresh">{{ t('fullRefresh') }}</button>
           <button type="button" class="button plain settings-button" @click="settingsDialog.showModal()">{{ t('settings') }}</button>
         </div>
       </div>
@@ -65,6 +63,12 @@
           <header class="panel-heading">
             <div class="panel-icon caption-icon" aria-hidden="true"><i></i><i></i><i></i></div>
             <div><h2 id="caption-title">{{ t('captions') }}</h2><p>{{ t('captionHelp') }}</p></div>
+            <div class="size-picker" role="group" :aria-label="t('textSize')">
+              <button v-for="size in captionSizes" :key="size" type="button" :class="'size-' + size"
+                :aria-pressed="captionSize === size" :aria-label="t({ normal: 'sizeNormal', large: 'sizeLarge', xlarge: 'sizeXLarge' }[size])"
+                :title="t({ normal: 'sizeNormal', large: 'sizeLarge', xlarge: 'sizeXLarge' }[size])"
+                @click="captionSize = size">{{ locale === 'fa' ? 'آ' : 'A' }}</button>
+            </div>
           </header>
           <div class="panel-controls">
             <label class="field">
@@ -84,10 +88,13 @@
             <span class="status-dot" aria-hidden="true"></span>{{ t(listening) }}
             <span v-if="spoken === 'auto' && detected" class="detected">{{ t('detected') }} · {{ languageLabel(detected) }}</span>
           </div>
+          <p v-if="offlineBlocked && listening === 'micOff'" class="quiet hint">{{ t('needsModels') }}</p>
           <p v-if="listeningError || (mode === 'browser' && !browserRecognitionAvailable)" class="notice error" role="alert">
             {{ t(listeningError || 'recognition_missing') }}
           </p>
-          <div class="caption-log" ref="captionLog" role="log" tabindex="0" :aria-label="t('transcript')">
+          <div class="caption-area">
+          <div class="caption-log" :class="'size-' + captionSize" ref="captionLog" role="log" tabindex="0"
+            :aria-label="t('transcript')" @scroll.passive="captionsScrolled">
             <div v-if="!captions.length && !interim" class="empty">
               <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
               <strong>{{ t(listening === 'listening' ? 'emptyListening' : 'emptyCaptions') }}</strong>
@@ -110,6 +117,10 @@
               </template>
             </article>
             <p v-if="interim" class="caption-text interim" dir="auto">{{ interim }}</p>
+          </div>
+          <button v-if="newCaptionsBelow" type="button" class="button compact new-captions" @click="showNewestCaptions">
+            {{ t('newCaptions') }} <span aria-hidden="true">↓</span>
+          </button>
           </div>
           <details v-if="mode === 'browser'" class="browser-diagnostics">
             <summary>{{ t('browserDiagnostics') }}</summary>
@@ -151,6 +162,7 @@
           <div class="status" :class="{ 'status-on': voiceStatus === 'reading' }" role="status">
             <span class="status-dot" aria-hidden="true"></span>{{ t(voiceStatus) }}
           </div>
+          <p v-if="offlineBlocked" class="quiet hint">{{ t('needsModels') }}</p>
           <p v-if="speechError || (mode === 'browser' && !browserVoiceAvailable)" class="notice error" role="status">
             {{ t(speechError || 'voice_missing') }}
           </p>
@@ -217,6 +229,11 @@
           <span>{{ t('interface') }}</span>
           <select v-model="locale"><option value="fa" lang="fa">فارسی</option><option value="en" lang="en">English</option></select>
         </label>
+        <fieldset>
+          <legend>{{ t('appSection') }}</legend>
+          <button type="button" class="button plain" :disabled="refreshStatus === 'refreshingApp'"
+            @click="settingsDialog.close(); fullRefresh()">{{ t('fullRefresh') }}</button>
+        </fieldset>
         <fieldset>
           <legend>Gemini</legend>
           <label class="check-row"><input type="checkbox" v-model="simplifyEnabled">{{ t('simplifySetting') }}</label>

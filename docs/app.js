@@ -54,6 +54,9 @@ createApp({
     const simplifyEnabled = ref(settings.simplifyEnabled === true);
     const correctEnabled = ref(settings.correctEnabled === true);
     const keyboardVisible = ref(settings.keyboardVisible !== false);
+    const captionSizes = ['normal', 'large', 'xlarge'];
+    const captionSize = ref(captionSizes.includes(settings.captionSize) ? settings.captionSize : 'normal');
+    const newCaptionsBelow = ref(false);
     const alternativeKeys = ref(false);
     const t = key => messages[locale.value][key] ?? key;
     const errorCode = (error, fallback) => Object.hasOwn(messages.en, error?.message) ? error.message : fallback;
@@ -151,7 +154,7 @@ createApp({
       try {
         saveSettings({
           locale: locale.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
-          replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value,
+          replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, captionSize: captionSize.value,
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
         });
         settingsError.value = '';
@@ -171,8 +174,24 @@ createApp({
 
     function scrollCaptions() {
       const log = captionLog.value;
-      if (!log || log.scrollHeight - log.scrollTop - log.clientHeight > 100) return;
+      if (!log) return;
+      // Keep the reader's place when they scrolled back, and offer a way to jump to the newest text.
+      if (log.scrollHeight - log.scrollTop - log.clientHeight > 100) {
+        newCaptionsBelow.value = true;
+        return;
+      }
       nextTick(() => { log.scrollTop = log.scrollHeight; });
+    }
+
+    function captionsScrolled() {
+      const log = captionLog.value;
+      if (log && log.scrollHeight - log.scrollTop - log.clientHeight <= 100) newCaptionsBelow.value = false;
+    }
+
+    function showNewestCaptions() {
+      const log = captionLog.value;
+      newCaptionsBelow.value = false;
+      if (log) log.scrollTop = log.scrollHeight;
     }
 
     function stopListening() {
@@ -701,7 +720,7 @@ createApp({
     });
     watch(simplifyEnabled, enabled => { if (!enabled) cancelSimplification(); });
     watch(correctEnabled, enabled => { if (!enabled) cancelCorrection(); });
-    watch([locale, mode, spoken, replyLanguage, keyboardVisible, simplifyEnabled, correctEnabled], savePreferences);
+    watch([locale, mode, spoken, replyLanguage, keyboardVisible, captionSize, simplifyEnabled, correctEnabled], savePreferences);
 
     onMounted(async () => {
       hasOfflineModels().then(ready => {
@@ -744,6 +763,7 @@ createApp({
 
     return {
       t, locale, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
+      captionSizes, captionSize, newCaptionsBelow, captionsScrolled, showNewestCaptions,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, interim, detected, voiceStatus,
       installDialog, appInstalled, refreshStatus, installApp, fullRefresh,
