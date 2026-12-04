@@ -309,7 +309,13 @@ export function browserRead(text, language, signal, started) {
   });
 }
 
-export function createGeminiPlayer() {
+async function geminiBuffer(context, text, language, signal) {
+  const bytes = await geminiRequest('tts', { text, language }, signal);
+  signal.throwIfAborted();
+  return context.decodeAudioData(bytes);
+}
+
+export function createAudioPlayer(loadBuffer = geminiBuffer) {
   let context;
   let resumed;
   return {
@@ -318,7 +324,7 @@ export function createGeminiPlayer() {
       context ??= new AudioEngine();
       resumed = context.resume().then(() => true, () => false);
     },
-    async read(text, language, signal, started) {
+    async read(text, language, signal, started, progress) {
       if (!context) throw new Error('audio_blocked');
       if (context.state !== 'running') {
         let timeout;
@@ -332,9 +338,7 @@ export function createGeminiPlayer() {
           clearTimeout(timeout);
         }
       }
-      const bytes = await geminiRequest('tts', { text, language }, signal);
-      signal.throwIfAborted();
-      const buffer = await context.decodeAudioData(bytes);
+      const buffer = await loadBuffer(context, text, language, signal, progress);
       signal.throwIfAborted();
       await new Promise((resolve, reject) => {
         const source = context.createBufferSource();

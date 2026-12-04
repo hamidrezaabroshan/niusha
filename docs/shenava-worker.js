@@ -3,13 +3,25 @@ const RUNTIME = 'https://cdn.jsdelivr.net/gh/dkaraush/tinyasr@074a32767c4e9a1088
 let engine;
 let session;
 
-async function asset(url, cache) {
+async function asset(url, cache, report, expectedSize) {
   const cached = await cache?.match(url).catch(() => undefined);
-  if (cached) return cached.arrayBuffer();
+  if (cached) { report(1); return cached.arrayBuffer(); }
   const response = await fetch(url, { credentials: 'omit' });
   if (!response.ok) throw new Error('Model asset unavailable');
   const save = cache?.put(url, response.clone()).catch(() => {});
-  const bytes = await response.arrayBuffer();
+  const total = Number(response.headers.get('content-length')) || expectedSize;
+  const reader = response.body.getReader();
+  const chunks = [];
+  let received = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    report(total ? Math.min(received / total, 1) : null);
+  }
+  const bytes = await new Blob(chunks).arrayBuffer();
+  report(1);
   await save;
   return bytes;
 }
@@ -30,9 +42,16 @@ function events(address) {
 
 async function load() {
   const cache = await globalThis.caches?.open('niusha-rizeh-v1.5').catch(() => undefined);
-  const [wasm, weights, vad] = await Promise.all([
-    asset(RUNTIME, cache), asset(MODEL + 'shenava-rizeh-v1.5.tzf', cache), asset(MODEL + 'silero_vad.onnx', cache),
-  ]);
+  const sizes = [null, 34619127, 2204103];
+  const fractions = [0, 0, 0];
+  const files = [RUNTIME, MODEL + 'shenava-rizeh-v1.5.tzf', MODEL + 'silero_vad.onnx'];
+  const [wasm, weights, vad] = await Promise.all(files.map((url, index) =>
+    asset(url, cache, fraction => {
+      fractions[index] = fraction;
+      const progress = fractions.includes(null) ? null : fractions.reduce((sum, n) => sum + n, 0) / files.length;
+      self.postMessage({ progress });
+    }, sizes[index])
+  ));
   const { instance } = await WebAssembly.instantiate(wasm, { env: { now: () => performance.now() / 1000 } });
   engine = instance.exports;
   const modelPtr = copy(new Uint8Array(weights));

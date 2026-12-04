@@ -36,6 +36,7 @@
         </div>
         <p>{{ t(`${mode}Info`) }}
           <a v-if="mode === 'shenava'" href="https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5" target="_blank" rel="noopener noreferrer">{{ t('shenavaModelLink') }}</a>
+          <a v-if="mode === 'shenava'" href="https://huggingface.co/mehdi-hf/tiny-ava" target="_blank" rel="noopener noreferrer" dir="ltr">Powered by tiny-ava (Mehdi Allahyari / OncillaAI)</a>
         </p>
       </section>
 
@@ -63,6 +64,10 @@
             <span class="status-dot" aria-hidden="true"></span>{{ t(listening) }}
             <span v-if="spoken === 'auto' && detected" class="detected">{{ t('detected') }} · {{ languageLabel(detected) }}</span>
           </div>
+          <label class="model-progress" v-if="listening === 'shenavaLoading'">
+            <span>{{ t('loadingModel') }} · Shenava <b v-if="captionProgress != null">{{ Math.round(captionProgress * 100) }}%</b></span>
+            <progress max="1" :value="captionProgress ?? undefined"></progress>
+          </label>
           <p v-if="listeningError || (mode === 'browser' && !browserRecognitionAvailable)" class="notice error" role="alert">
             {{ t(listeningError || 'recognition_missing') }}
           </p>
@@ -130,7 +135,11 @@
           <div class="status" :class="{ 'status-on': voiceStatus === 'reading' }" role="status">
             <span class="status-dot" aria-hidden="true"></span>{{ t(voiceStatus) }}
           </div>
-          <p v-if="speechError || (mode !== 'gemini' && !browserVoiceAvailable)" class="notice error" role="status">
+          <label class="model-progress" v-if="mode === 'shenava' && voiceStatus === 'preparing'">
+            <span>{{ t('loadingModel') }} · Tiny-Ava <b v-if="replyProgress != null">{{ Math.round(replyProgress * 100) }}%</b></span>
+            <progress max="1" :value="replyProgress ?? undefined"></progress>
+          </label>
+          <p v-if="speechError || (mode === 'browser' && !browserVoiceAvailable)" class="notice error" role="status">
             {{ t(speechError || 'voice_missing') }}
           </p>
           <textarea ref="editor" :value="draft" :dir="draft ? 'auto' : (replyLanguage === 'fa-IR' ? 'rtl' : 'ltr')"

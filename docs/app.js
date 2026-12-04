@@ -1,8 +1,9 @@
 import { AUTOSAVE_INTERVAL, DEFAULT_LANGUAGE, LANGUAGES, REWRITE_LIMIT } from './config.js';
 import { messages } from './i18n.js';
 import { geminiRequest } from './gemini.js';
-import { browserCaptions, browserRead, browserVoice, createGeminiPlayer, geminiCaptions, Recognition } from './speech.js';
+import { browserCaptions, browserRead, browserVoice, createAudioPlayer, geminiCaptions, Recognition } from './speech.js';
 import { moveSpeechCursor, nextChunk, typingPause } from './speech-text.js';
+import { tinyAvaBuffer } from './tiny-ava.js';
 import { shenavaCaptions } from './shenava.js';
 import { forgetKey, hasKey, loadRecovery, loadSettings, saveKey, saveRecovery, saveSettings } from './storage.js';
 
@@ -42,7 +43,7 @@ createApp({
   setup() {
     const settings = loadSettings();
     const locale = ref(settings.locale === 'en' ? 'en' : 'fa');
-    const mode = ref(['gemini', 'shenava'].includes(settings.mode) ? settings.mode : 'browser');
+    const mode = ref(['browser', 'gemini', 'shenava'].includes(settings.mode) ? settings.mode : 'shenava');
     const spoken = ref(mode.value === 'shenava' ? DEFAULT_LANGUAGE :
       mode.value === 'gemini' && settings.spoken === 'auto' ? 'auto' : knownLanguage(settings.spoken));
     const replyLanguage = ref(knownLanguage(settings.replyLanguage));
@@ -99,7 +100,10 @@ createApp({
     const simplify = reactive({ pending: false, id: null, error: '' });
     const correct = reactive({ pending: false, suggestion: '', error: '' });
     const simplifiedCaptions = reactive(new Map());
-    const player = createGeminiPlayer();
+    const player = createAudioPlayer();
+    const offlinePlayer = createAudioPlayer(tinyAvaBuffer);
+    const captionProgress = ref(null);
+    const replyProgress = ref(null);
     let nextTurn = 1;
     let recoveryCopy;
     let recoveryDirty = false;
@@ -199,9 +203,11 @@ createApp({
       const session = new AbortController();
       listeningSession = session;
       finishCaptions = undefined;
+      captionProgress.value = null;
       listening.value = 'connecting';
       const current = action => value => { if (listeningSession === session) action(value); };
       const callbacks = {
+        progress: current(value => { captionProgress.value = value; }),
         ended: current(stopListening),
         ready: current(() => { listening.value = 'listening'; }),
         connecting: current(status => { listening.value = status ?? 'connecting'; }),
@@ -267,11 +273,12 @@ createApp({
       voiceStatus.value = 'preparing';
       let id;
       try {
-        const read = mode.value === 'gemini' ? player.read : browserRead;
+        replyProgress.value = null;
+        const read = mode.value === 'shenava' ? offlinePlayer.read : mode.value === 'gemini' ? player.read : browserRead;
         await read(job.text, replyLanguage.value, controller.signal, () => {
           voiceStatus.value = 'reading';
           id = nextTurn++;
-        });
+        }, value => { if (!controller.signal.aborted) replyProgress.value = value; });
         if (activePlayback === playback && id !== undefined) addTurn('reply', job.text, id);
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -297,6 +304,8 @@ createApp({
         if (mode.value === 'gemini') {
           if (!keySaved.value) throw new Error('key_required');
           player.prime();
+        } else if (mode.value === 'shenava') {
+          offlinePlayer.prime();
         } else {
           if (!globalThis.speechSynthesis) throw new Error('speech_missing');
           if (!browserVoice(replyLanguage.value)) throw new Error('voice_missing');
@@ -647,7 +656,7 @@ createApp({
       t, locale, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, interim, detected, voiceStatus,
-      speechError, browserVoiceAvailable, browserRecognitionAvailable: Boolean(Recognition), liveSpeech,
+      captionProgress, replyProgress, speechError, browserVoiceAvailable, browserRecognitionAvailable: Boolean(Recognition), liveSpeech,
       hasBrowserLog, browserLogStatus, includeBrowserLogText, exportBrowserLog,
       manualPending, settingsError, recoveryStatus, saveStatus, fileName, saving, canPickFile, keyInput, keySaved,
       keyBusy, keyStatus, simplify, correct, simplifiedCaptions, toggleListening, chooseMode, enableGemini,
@@ -657,3 +666,4 @@ createApp({
     };
   },
 }).mount('#app');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('./offline.js', import.meta.url)).catch(() => {});

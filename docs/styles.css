@@ -214,3 +214,21 @@ dialog::backdrop { background: #10282099; }
   .key-row { gap: 3px; }
   .key { font-size: .94rem; }
 }
+
+/* Conversation workspace */
+body { background: linear-gradient(160deg, #e8f1ef, #f7f8f6 48%, #f0eef6); min-height: 100vh; }
+.site-header { background: radial-gradient(ellipse at 82% 0%, #295e55, transparent 62%), #102e31; border-block-end-color: #9dc9b9; }
+.brand-mark { background: #d7f6df; box-shadow: inset 0 0 0 1px #fff8; }
+.mode-bar { background: #ffffffec; box-shadow: 0 4px 20px #25463808; }
+.mode-bar a { display: inline-block; color: var(--teal); margin-inline-end: .5em; text-underline-offset: 3px; }
+.panel { border-radius: 20px; box-shadow: 0 10px 32px -17px #21373740; overflow: hidden; }
+.panel-heading { margin: calc(-1 * clamp(14px, 2vw, 23px)); margin-block-end: 0; padding: 18px clamp(14px, 2vw, 23px); }
+.caption-panel .panel-heading { background: linear-gradient(110deg, #f6fbf9, #e6f4eb); }
+.reply-panel .panel-heading { background: linear-gradient(110deg, #f9f8fc, #eeeaf8); }
+.caption-icon, .reply-icon { background: white; box-shadow: 0 2px 6px #16383312; }
+.segmented button[aria-pressed="true"], .segmented button[aria-pressed="true"]:hover { background: var(--teal); color: white; border-color: var(--teal); }
+.model-progress { display: grid; gap: 4px; margin-block: 0 10px; font-size: .82rem; color: var(--muted); }
+.model-progress span { display: flex; align-items: baseline; gap: .4em; }
+.model-progress b { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.model-progress progress { display: block; width: 100%; height: 8px; accent-color: var(--teal); }
+.reply-panel progress { accent-color: var(--violet); }
