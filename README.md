@@ -43,3 +43,7 @@ Shenava captions run from the static HTTPS Pages site with the same `main` and `
 [Shenava browser model](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5) · [tinyasr browser runtime](https://github.com/dkaraush/tinyasr/tree/074a32767c4e9a1088355399156372b38ee09354/web)
 
 [GitHub Pages publishing](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/) · [Gemini regions](https://aistudio.google.com/docs/available-regions) · [Gemini Live transcription](https://aistudio.google.com/docs/live-api/live-transcribe)
+
+## License
+
+Niusha is released under the [MIT License](LICENSE). Vue and the Vazirmatn font in `docs/vendor/` keep their own licenses, included beside them. The offline speech models and runtimes downloaded in the browser are covered by their publishers' licenses.
