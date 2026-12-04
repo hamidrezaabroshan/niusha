@@ -83,6 +83,20 @@ test('browser captions retain interrupted speech and drain the final result on s
     assert.equal(starts, 4);
     assert.equal(captions.at(-1), 'in progress');
     quietSession.abort();
+
+    t.mock.getter(Object.getPrototypeOf(globalThis.navigator), 'userAgent', () => 'Chrome Android');
+    const androidSession = new AbortController();
+    const androidCaptions = [];
+    browserCaptions('fa-IR', { ...callbacks, final: text => androidCaptions.push(text) }, androidSession.signal);
+    engine.onresult({ results: [result('سلام')] });
+    engine.onspeechend();
+    assert.equal(stops, 2);
+    engine.onresult({ results: [result('سلام', true)] });
+    engine.onend();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    engine.onresult({ results: [result('خوبی؟', true)] });
+    androidSession.abort();
+    assert.deepEqual(androidCaptions, ['سلام', 'خوبی؟']);
     assert.equal(info.mock.callCount(), entries.length);
   } finally {
     delete globalThis.SpeechRecognition;

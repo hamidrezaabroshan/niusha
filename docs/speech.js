@@ -73,6 +73,15 @@ export function browserCaptions(language, callbacks, signal) {
         if (active) engine.onend();
       }, 1200);
     }
+    // Android Chrome can stay open after the first utterance without capturing another.
+    if (/Android/i.test(globalThis.navigator?.userAgent ?? '')) {
+      engine.onspeechend = () => {
+        if (engine !== recognition || !active || finishing || signal.aborted) return;
+        log?.('speechend');
+        engine.stop();
+        awaitEnd();
+      };
+    }
     engine.onaudioend = () => { log?.('audioend'); awaitEnd(); };
     recognition.onstart = () => {
       log?.('start');
@@ -106,7 +115,11 @@ export function browserCaptions(language, callbacks, signal) {
       if (signal.aborted || finishing) return;
       if (error === 'no-speech') return awaitEnd();
       if (error === 'network' || error === 'aborted') {
-        retryDelay = 250 * 2 ** Math.min(failures++, 5);
+        if (failures >= 3) {
+          callbacks.error(error === 'network' ? 'recognition_network' : 'recognition_failed');
+          return;
+        }
+        retryDelay = 250 * 2 ** failures++;
         return awaitEnd();
       }
       const errors = {
