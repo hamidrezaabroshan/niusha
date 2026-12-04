@@ -295,7 +295,7 @@ function limitPeak(wave) {
   return out;
 }
 
-self.onmessage = async ({ data: { id, text, voice } }) => {
+async function synthesize({ id, text, voice }) {
   try {
     await loadAll();
     const ph = await phonemizeSentence(text);
@@ -315,4 +315,17 @@ self.onmessage = async ({ data: { id, text, voice } }) => {
   } catch (error) {
     postMessage({ type: "error", id, code: error.message === "offline_missing" ? "offline_missing" : "ava_unavailable" });
   }
+}
+
+// Requests the page stopped waiting for. A cancelled request still queued is skipped.
+const cancelled = new Set();
+let jobs = Promise.resolve();
+
+self.onmessage = ({ data }) => {
+  if (data.cancel) {
+    cancelled.add(data.cancel);
+    return;
+  }
+  // Run one request at a time: every request shares the same model sessions.
+  jobs = jobs.then(() => cancelled.delete(data.id) ? undefined : synthesize(data));
 };
