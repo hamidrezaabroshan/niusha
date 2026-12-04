@@ -52,6 +52,7 @@
   <div id="app"><p class="loading" role="status">در حال بارگذاری نیوشا…</p></div>
   <noscript>برای استفاده از نیوشا، جاوااسکریپت را فعال کنید.</noscript>
   <template id="interface">
+    <a class="skip-link" href="#reply-editor">{{ t('skipToReply') }}</a>
     <header class="site-header">
       <div class="shell header-inner">
         <div class="brand">
@@ -95,7 +96,7 @@
       </section>
 
       <div class="conversation">
-        <section class="panel caption-panel" aria-labelledby="caption-title">
+        <section class="panel caption-panel" :class="{ listening: listening === 'listening' }" aria-labelledby="caption-title">
           <header class="panel-heading">
             <h2 id="caption-title">{{ t('captions') }}</h2>
             <div class="size-picker" role="group" :aria-label="t('textSize')">
@@ -177,7 +178,7 @@
           </details>
         </section>
 
-        <section class="panel reply-panel" aria-labelledby="reply-title">
+        <section class="panel reply-panel" :class="{ reading: voiceStatus === 'reading' }" aria-labelledby="reply-title">
           <header class="panel-heading">
             <h2 id="reply-title">{{ t('reply') }}</h2>
             <button type="button" class="button toggle-button" role="switch" :aria-label="t('liveSpeech')"
@@ -207,7 +208,7 @@
           <p v-if="speechError || (mode === 'browser' && !browserVoiceAvailable)" class="notice error" role="status">
             {{ t(speechError || 'voice_missing') }}
           </p>
-          <textarea ref="editor" :value="draft" :dir="draft ? 'auto' : (replyLanguage === 'fa-IR' ? 'rtl' : 'ltr')"
+          <textarea id="reply-editor" ref="editor" :value="draft" :dir="draft ? 'auto' : (replyLanguage === 'fa-IR' ? 'rtl' : 'ltr')"
             :lang="replyLanguage" :placeholder="t('placeholder')" :aria-label="t('reply')"
             @input="input" @compositionstart="compositionStart" @compositionend="compositionEnd"></textarea>
           <div class="reply-actions">
