@@ -70,6 +70,9 @@
     </header>
 
     <main class="shell">
+      <div v-if="faceToFace" class="face-panel" :class="{ 'is-empty': !faceText }" aria-hidden="true">
+        <p dir="auto">{{ faceText || t('faceEmpty') }}</p>
+      </div>
       <p v-if="refreshStatus" class="notice" :class="{ error: refreshStatus !== 'refreshingApp' }"
         role="status">{{ t(refreshStatus) }}</p>
       <section class="mode-bar" :aria-label="t('mode')">
@@ -181,10 +184,16 @@
         <section class="panel reply-panel" :class="{ reading: voiceStatus === 'reading' }" aria-labelledby="reply-title">
           <header class="panel-heading">
             <h2 id="reply-title">{{ t('reply') }}</h2>
-            <button type="button" class="button toggle-button" role="switch" :aria-label="t('liveSpeech')"
-              :aria-checked="liveSpeech" :disabled="offlineBlocked && !liveSpeech" @click="toggleSpeech">
-              <span class="switch-track" aria-hidden="true"></span><span>{{ t('liveSpeech') }}</span>
-            </button>
+            <div class="heading-toggles">
+              <button type="button" class="button toggle-button" role="switch" :aria-label="t('faceToFace')"
+                :aria-checked="faceToFace" @click="faceToFace = !faceToFace">
+                <span class="switch-track" aria-hidden="true"></span><span>{{ t('faceToFace') }}</span>
+              </button>
+              <button type="button" class="button toggle-button" role="switch" :aria-label="t('liveSpeech')"
+                :aria-checked="liveSpeech" :disabled="offlineBlocked && !liveSpeech" @click="toggleSpeech">
+                <span class="switch-track" aria-hidden="true"></span><span>{{ t('liveSpeech') }}</span>
+              </button>
+            </div>
           </header>
           <div class="panel-controls reply-options">
             <label class="field inline">

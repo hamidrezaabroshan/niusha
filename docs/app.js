@@ -54,6 +54,7 @@ createApp({
     const simplifyEnabled = ref(settings.simplifyEnabled === true);
     const correctEnabled = ref(settings.correctEnabled === true);
     const keyboardVisible = ref(settings.keyboardVisible !== false);
+    const faceToFace = ref(settings.faceToFace === true);
     const captionSizes = ['normal', 'large', 'xlarge'];
     const captionSize = ref(captionSizes.includes(settings.captionSize) ? settings.captionSize : 'normal');
     const newCaptionsBelow = ref(false);
@@ -75,6 +76,10 @@ createApp({
     const turns = ref([]);
     const captions = computed(() => turns.value.filter(turn => turn.side === 'caption'));
     const draft = ref('');
+    // Text being read aloud now; the face-to-face panel shows it, or else the latest spoken reply.
+    const speakingText = ref('');
+    const faceText = computed(() => speakingText.value
+      || turns.value.findLast(turn => turn.side === 'reply')?.text || '');
     const editor = ref(null);
     const captionLog = ref(null);
     const settingsDialog = ref(null);
@@ -180,7 +185,7 @@ createApp({
       try {
         saveSettings({
           locale: locale.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
-          replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, captionSize: captionSize.value,
+          replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, faceToFace: faceToFace.value, captionSize: captionSize.value,
           voices: { ...voiceChoices },
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
         });
@@ -337,6 +342,7 @@ createApp({
       if (activePlayback && (!kind || activePlayback.kind === kind)) {
         const stopped = activePlayback;
         activePlayback = undefined;
+        speakingText.value = '';
         stopped.controller.abort();
       }
       refreshPlaybackStatus();
@@ -355,7 +361,9 @@ createApp({
       try {
         const read = mode.value === 'shenava' ? offlinePlayer.read : mode.value === 'gemini' ? player.read : browserRead;
         await read(job.text, replyLanguage.value, controller.signal, () => {
+          if (activePlayback !== playback) return;
           voiceStatus.value = 'reading';
+          speakingText.value = job.text;
           id = nextTurn++;
         }, selectedVoice.value || undefined);
         if (activePlayback === playback && id !== undefined) addTurn('reply', job.text, id);
@@ -377,6 +385,7 @@ createApp({
       } finally {
         if (activePlayback === playback) {
           activePlayback = undefined;
+          speakingText.value = '';
           refreshPlaybackStatus();
           if (playbackQueue.length) void playNext();
         }
@@ -747,7 +756,7 @@ createApp({
     });
     watch(simplifyEnabled, enabled => { if (!enabled) cancelSimplification(); });
     watch(correctEnabled, enabled => { if (!enabled) cancelCorrection(); });
-    watch([locale, mode, spoken, replyLanguage, keyboardVisible, captionSize, simplifyEnabled, correctEnabled], savePreferences);
+    watch([locale, mode, spoken, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
     watch(voiceChoices, savePreferences, { deep: true });
 
     onMounted(async () => {
@@ -791,6 +800,7 @@ createApp({
 
     return {
       t, locale, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
+      faceToFace, faceText,
       captionSizes, captionSize, newCaptionsBelow, captionsScrolled, showNewestCaptions, voiceOptions, selectedVoice,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, interim, detected, voiceStatus,
