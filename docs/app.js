@@ -11,6 +11,7 @@ import { forgetKey, hasKey, loadRecovery, loadSettings, saveKey, saveRecovery, s
 
 const { computed, createApp, nextTick, onMounted, reactive, ref, watch } = globalThis.Vue;
 const BROWSER_LOG_LIMIT = 1000;
+const LIVE_RETRY_DELAY = 5000;
 const RESTORE_AFTER_REFRESH = 'niusha:restore-after-refresh';
 const keyboardLayouts = {
   'fa-IR': [
@@ -125,6 +126,8 @@ createApp({
     let typingTimer;
     let spokenCursor = 0;
     let lastTypedAt = 0;
+    // After a failed live reading, wait before requesting the same text again.
+    let liveRetryAt = 0;
     let recentIntervals = [];
     let composing = false;
 
@@ -256,7 +259,8 @@ createApp({
           if (listeningSession === session) finishCaptions = finish;
         } else {
           if (!keySaved.value) throw new Error('key_required');
-          await geminiCaptions(spoken.value, callbacks, session.signal);
+          const finish = await geminiCaptions(spoken.value, callbacks, session.signal);
+          if (listeningSession === session) finishCaptions = finish;
         }
       } catch (error) {
         const fallback = {
@@ -312,6 +316,12 @@ createApp({
       } catch (error) {
         if (!controller.signal.aborted) {
           speechError.value = errorCode(error, mode.value === 'gemini' ? 'gemini_unavailable' : 'speech_failed');
+          // Return unread live text to the draft's pending part so it is read on the next try.
+          const unread = [playback, ...playbackQueue].filter(item => item.kind === 'live');
+          if (unread.length && liveSpeech.value) {
+            spokenCursor = Math.min(spokenCursor, ...unread.map(item => item.start));
+            liveRetryAt = performance.now() + LIVE_RETRY_DELAY;
+          }
           playbackQueue = [];
           if (speechError.value === 'offline_missing') {
             offlineStatus.value = 'offlineNeedsDownload';
@@ -327,8 +337,8 @@ createApp({
       }
     }
 
-    function queueSpeech(text, kind) {
-      if (/[^\s\p{P}]/u.test(text)) playbackQueue.push({ text: text.trim(), kind });
+    function queueSpeech(text, kind, start) {
+      if (/[^\s\p{P}]/u.test(text)) playbackQueue.push({ text: text.trim(), kind, start });
     }
 
     function speechReady() {
@@ -374,6 +384,7 @@ createApp({
       liveSpeech.value = false;
       clearTimeout(typingTimer);
       lastTypedAt = 0;
+      liveRetryAt = 0;
       recentIntervals = [];
       stopPlayback();
     }
@@ -389,11 +400,11 @@ createApp({
     }
 
     function speakPending(flush = false) {
-      if (!liveSpeech.value || composing) return;
+      if (!liveSpeech.value || composing || performance.now() < liveRetryAt) return;
       let pending = draft.value.slice(spokenCursor);
       let chunk = nextChunk(pending, flush);
       while (chunk) {
-        queueSpeech(chunk, 'live');
+        queueSpeech(chunk, 'live', spokenCursor);
         spokenCursor += chunk.length;
         pending = pending.slice(chunk.length);
         chunk = nextChunk(pending, flush);
@@ -403,7 +414,13 @@ createApp({
 
     function changeDraft(value, typed = true) {
       if (draft.value === value) return;
-      if (liveSpeech.value) spokenCursor = moveSpeechCursor(draft.value, value, spokenCursor);
+      if (liveSpeech.value) {
+        spokenCursor = moveSpeechCursor(draft.value, value, spokenCursor);
+        // Keep each unread live chunk's start aligned with the edited draft.
+        for (const job of [activePlayback, ...playbackQueue]) {
+          if (job?.kind === 'live') job.start = moveSpeechCursor(draft.value, value, job.start);
+        }
+      }
       draft.value = value;
       recoveryDirty = true;
       cancelCorrection();
@@ -418,7 +435,8 @@ createApp({
         if (lastTypedAt && elapsed < 4500) recentIntervals = [...recentIntervals.slice(-6), elapsed];
         lastTypedAt = now;
         speakPending();
-        if (draft.value.slice(spokenCursor).trim()) typingTimer = setTimeout(() => speakPending(true), typingPause(recentIntervals));
+        const pause = Math.max(typingPause(recentIntervals), liveRetryAt - now);
+        if (draft.value.slice(spokenCursor).trim()) typingTimer = setTimeout(() => speakPending(true), pause);
       }
     }
 
