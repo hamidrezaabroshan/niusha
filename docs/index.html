@@ -26,7 +26,7 @@
         <div class="header-actions">
           <button v-if="!appInstalled" type="button" class="button plain settings-button"
             @click="installApp">{{ t('installApp') }}</button>
-          <button type="button" class="button plain settings-button" :disabled="refreshStatus === 'refreshingApp'"
+          <button type="button" class="button plain settings-button update-button" :disabled="refreshStatus === 'refreshingApp'"
             @click="fullRefresh">{{ t('fullRefresh') }}</button>
           <button type="button" class="button plain settings-button" @click="settingsDialog.showModal()">{{ t('settings') }}</button>
         </div>

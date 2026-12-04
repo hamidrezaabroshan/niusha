@@ -129,6 +129,8 @@ main.shell { padding-block: 26px 20px; }
 .site-header .settings-button { background: #254740; border-color: #55746a; color: #fff; }
 .site-header .settings-button:hover { background: #345b51; }
 .site-header .settings-button:focus-visible { outline-color: #b4ead3; }
+.site-header .update-button { background: var(--violet); border-color: #8d84c9; }
+.site-header .update-button:not(:disabled):hover { background: #514888; }
 .mic-icon { position: relative; inline-size: 14px; block-size: 15px; border: 1.5px solid currentColor; border-block-start: 0; border-radius: 0 0 8px 8px; transform: translateY(-2px); }
 .mic-icon::before { content: ''; position: absolute; inset: 0 2.5px 4px; border-radius: 6px; background: currentColor; }
 .mic-icon::after { content: ''; position: absolute; inset: auto 4.5px -4px; block-size: 4px; background: currentColor; }
