@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const docs = new URL('../docs/', import.meta.url);
 // Files the offline shell does not need to cache.
-const uncached = new Set(['.nojekyll', 'index.html', 'offline.js', 'vendor/vazirmatn-OFL.txt', 'vendor/vue-LICENSE.txt']);
+const uncached = new Set(['.nojekyll', 'index.html', 'offline.js', 'sitemap.xml', 'social-preview.png', 'vendor/vazirmatn-OFL.txt', 'vendor/vue-LICENSE.txt']);
 
 test('service worker caches every app file and only files that exist', async () => {
   const source = await readFile(new URL('offline.js', docs), 'utf8');

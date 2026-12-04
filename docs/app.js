@@ -717,7 +717,7 @@ createApp({
     watch(locale, value => {
       document.documentElement.lang = value;
       document.documentElement.dir = value === 'fa' ? 'rtl' : 'ltr';
-      document.title = t('name');
+      document.title = `${t('name')} · ${t('tagline')}`;
     }, { immediate: true });
     watch(includeBrowserLogText, include => {
       browserLogStatus.value = '';

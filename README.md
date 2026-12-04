@@ -27,6 +27,35 @@
 4. Type your reply and select **Read now**, or turn on **Live speech**.
 5. Select **Save conversation** to keep a copy.
 
+## Install on your phone
+
+Niusha is a web app. Installing it adds an icon to your home screen and lets it open without the browser bar, including offline.
+
+- **Android (Chrome or Edge):** open the link, then select **Install app** at the top of Niusha, or open the browser menu and choose **Install app** or **Add to Home screen**.
+- **iPhone or iPad (Safari):** open the link, tap **Share**, choose **Add to Home Screen**, and keep **Open as Web App** on.
+- **Computer (Chrome or Edge):** select **Install app** at the top of Niusha, or the install icon in the address bar.
+
+Open the installed app once while online and select **Download offline models**. After that, captions and spoken replies work without internet.
+
+<div dir="rtl">
+
+**نصب روی گوشی:** در اندروید با کروم یا اج، دکمه‌ی «نصب برنامه» را بزنید. در آیفون با سافاری، «اشتراک‌گذاری» و سپس «افزودن به صفحه اصلی» را بزنید. یک بار با اینترنت «دانلود مدل‌های آفلاین» را بزنید تا بعد از آن بدون اینترنت هم کار کند.
+
+</div>
+
+## Your privacy
+
+- **Offline speech (default):** your microphone audio and replies are processed on your device and are not sent anywhere.
+- **Browser speech:** the browser's own speech service handles audio. Some browsers send it to their provider.
+- **Gemini speech and Gemini rewrites** are off by default. Audio or text is sent to Google only when you turn these on or press **Simplify** or **Correct reply**, using your own API key.
+- Conversations stay in your browser unless you choose **Save conversation**. There are no accounts, ads, or analytics.
+
+<div dir="rtl">
+
+**حریم خصوصی:** در حالت پیش‌فرض (گفتار آفلاین) صدای میکروفون و پاسخ‌های شما فقط روی دستگاه خودتان پردازش می‌شود و به جایی فرستاده نمی‌شود. گفت‌وگوها فقط در مرورگر شما می‌ماند. حساب کاربری، تبلیغ و ردیابی وجود ندارد.
+
+</div>
+
 ## About
 
 Niusha helps a Deaf or hard-of-hearing person read live captions and type a reply for the app to read aloud. The interface, captions, reply voice, and on-screen keyboard default to Persian. English is available for each. Listening, live speech, and both Gemini text rewrites start off on a fresh profile.
