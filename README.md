@@ -1,5 +1,34 @@
 # Niusha · نیوشا
 
+**[Open Niusha](https://hamidrezaabroshan.github.io/niusha/)** · Live captions and spoken replies so Deaf or hard-of-hearing people can talk with hearing people.
+
+<div dir="rtl">
+
+نیوشا به افراد ناشنوا و کم‌شنوا کمک می‌کند با افراد شنوا گفت‌وگو کنند. حرف‌های طرف مقابل به‌صورت زیرنویس زنده روی صفحه نمایش داده می‌شود و پاسخی که تایپ می‌کنید با صدای بلند خوانده می‌شود. نیوشا فارسی را پیش‌فرض دارد، انگلیسی هم پشتیبانی می‌شود و پس از یک بار دانلود مدل‌ها بدون اینترنت هم کار می‌کند.
+
+</div>
+
+![Niusha on a desktop browser: live captions on the right, the reply editor with on-screen Persian keyboard on the left](.github/screenshot.png)
+
+## Features
+
+- **Live captions** of what the hearing person says, updated word by word, with adjustable caption size.
+- **Spoken replies**: type with a physical or on-screen Persian keyboard, then press **Read now** or turn on **Live speech** to read while typing.
+- **Three speech modes**: **Offline speech** (Shenava captions and Tiny-Ava voices, running in the browser after a one-time download), **Browser speech**, and **Gemini speech**.
+- **Optional Gemini rewrites**: simplify a caption or correct a reply, sent only when you ask, using your own Gemini API key.
+- **Save conversation** as a UTF-8 text file, with automatic crash recovery.
+- **Install app** to use Niusha from your home screen, including offline.
+
+## How to use
+
+1. Open Niusha in Chrome or Edge on a phone or computer. On iPhone or iPad, use Safari.
+2. In **Offline speech**, select **Download offline models** once while connected.
+3. Select **Start listening** and let the hearing person speak. Captions appear as they talk.
+4. Type your reply and select **Read now**, or turn on **Live speech**.
+5. Select **Save conversation** to keep a copy.
+
+## About
+
 Niusha helps a Deaf or hard-of-hearing person read live captions and type a reply for the app to read aloud. The interface, captions, reply voice, and on-screen keyboard default to Persian. English is available for each. Listening, live speech, and both Gemini text rewrites start off on a fresh profile.
 
 ## Local development
@@ -22,7 +51,7 @@ Open the loopback address printed by Wrangler. Vue 3.5.46 and the Vazirmatn font
 - **Read now** reads the current reply on demand. Live speech reads at sentence punctuation, after an adaptive typing pause of 1.8–4.5 seconds, or at the next space once the pending text reaches 180 Unicode characters. It reads up to 180 characters at a time and leaves the remainder pending, preferring a word boundary. The shared playback queue reads one chunk at a time. The text export includes completed captions and fully played reply chunks.
 - Optional simplification and correction send only the selected text, up to 1,200 Unicode characters. The Worker uses the supplied Gemini key for the current request. The browser stores a non-extractable AES-GCM key and the encrypted API key together in IndexedDB. Scripts on the app origin can use that encryption key.
 - Use **Install app** to open Niusha from your home screen. On iPhone or iPad, use Safari’s **Add to Home Screen** with **Open as Web App**. Open the installed app online and finish **Download offline models** before using it offline.
-- On launch, Niusha fetches the app files from the server when reachable and falls back to its saved files offline. **Full refresh** fetches the app files again and reloads after saving the current conversation. Model downloads, recovery data, and exported text files are kept.
+- On launch, Niusha fetches the app files from the server when reachable and falls back to its saved files offline. **Update** fetches the app files again and reloads after saving the current conversation. Model downloads, recovery data, and exported text files are kept.
 - A recovery copy in browser storage is updated at most every 10 seconds while changes are pending, and when the page closes normally. It includes the unfinished reply. The app opens a restore prompt on the next visit when a nonempty copy is present. Microphone capture and speech playback require a fresh action after restore.
 
 ### Debugging browser captions
