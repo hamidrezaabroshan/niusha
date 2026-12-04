@@ -1,4 +1,4 @@
-import { openMicrophone } from './speech.js';
+import { openMicrophone } from './microphone.js';
 
 export async function shenavaCaptions(callbacks, signal) {
   const AudioEngine = globalThis.AudioContext ?? globalThis.webkitAudioContext;

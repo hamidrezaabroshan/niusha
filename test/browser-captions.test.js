@@ -20,7 +20,7 @@ test('browser captions retain interrupted speech and drain the final result on s
     abort() {}
   };
   try {
-    const { browserCaptions } = await import('../docs/speech.js');
+    const { browserCaptions } = await import('../docs/browser-speech.js');
     const session = new AbortController();
     const captions = [];
     let interim;
