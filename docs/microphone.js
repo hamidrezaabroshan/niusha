@@ -1,0 +1,18 @@
+// Microphone access shared by the caption modes.
+
+export async function openMicrophone(signal, audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true }) {
+  signal.throwIfAborted();
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('mic_missing');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio });
+    if (signal.aborted) {
+      for (const track of stream.getTracks()) track.stop();
+      signal.throwIfAborted();
+    }
+    return stream;
+  } catch (error) {
+    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') throw new Error('mic_permission');
+    if (error.name === 'NotFoundError' || error.name === 'NotReadableError') throw new Error('mic_missing');
+    throw error;
+  }
+}

@@ -1,0 +1,218 @@
+// Reading the reply aloud: one voice queue shared by Read now and live speech while typing,
+// and the draft edits that drive live speech.
+import { createAudioPlayer } from './audio-player.js';
+import { browserRead, browserVoice } from './browser-speech.js';
+import { moveSpeechCursor, nextChunk, typingPause } from './speech-text.js';
+import { tinyAvaBuffer } from './tiny-ava.js';
+
+const { ref } = globalThis.Vue;
+const LIVE_RETRY_DELAY = 5000;
+
+// onDraftChange runs after each draft edit, before live speech reacts to it.
+export function useReplySpeech({
+  mode, replyLanguage, selectedVoice, draft, offlineStatus, offlineBlocked, keySaved, errorCode,
+  addTurn, reserveTurn, markChanged, onDraftChange,
+}) {
+  const voiceStatus = ref('readingIdle');
+  const speechError = ref('');
+  const liveSpeech = ref(false);
+  const manualPending = ref(false);
+  // Text being read aloud now; the face-to-face panel shows it.
+  const speakingText = ref('');
+  const player = createAudioPlayer();
+  const offlinePlayer = createAudioPlayer(tinyAvaBuffer);
+  let activePlayback;
+  let playbackQueue = [];
+  let typingTimer;
+  let spokenCursor = 0;
+  let lastTypedAt = 0;
+  // After a failed live reading, wait before requesting the same text again.
+  let liveRetryAt = 0;
+  let recentIntervals = [];
+  let composing = false;
+
+  function refreshPlaybackStatus() {
+    manualPending.value = activePlayback?.kind === 'manual' || playbackQueue.some(job => job.kind === 'manual');
+    if (!activePlayback) voiceStatus.value = liveSpeech.value ? 'waitingToRead' : 'readingIdle';
+  }
+
+  function stopPlayback(kind) {
+    playbackQueue = kind ? playbackQueue.filter(job => job.kind !== kind) : [];
+    if (activePlayback && (!kind || activePlayback.kind === kind)) {
+      const stopped = activePlayback;
+      activePlayback = undefined;
+      speakingText.value = '';
+      stopped.controller.abort();
+    }
+    refreshPlaybackStatus();
+    if (playbackQueue.length) void playNext();
+  }
+
+  async function playNext() {
+    if (activePlayback || !playbackQueue.length) return;
+    const job = playbackQueue.shift();
+    const controller = new AbortController();
+    const playback = { ...job, controller };
+    activePlayback = playback;
+    refreshPlaybackStatus();
+    voiceStatus.value = 'preparing';
+    let id;
+    try {
+      const read = mode.value === 'shenava' ? offlinePlayer.read : mode.value === 'gemini' ? player.read : browserRead;
+      await read(job.text, replyLanguage.value, controller.signal, () => {
+        if (activePlayback !== playback) return;
+        voiceStatus.value = 'reading';
+        speakingText.value = job.text;
+        id = reserveTurn();
+      }, selectedVoice.value || undefined);
+      if (activePlayback === playback && id !== undefined) addTurn('reply', job.text, id);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        speechError.value = errorCode(error, mode.value === 'gemini' ? 'gemini_unavailable' : 'speech_failed');
+        // Return unread live text to the draft's pending part so it is read on the next try.
+        const unread = [playback, ...playbackQueue].filter(item => item.kind === 'live');
+        if (unread.length && liveSpeech.value) {
+          spokenCursor = Math.min(spokenCursor, ...unread.map(item => item.start));
+          liveRetryAt = performance.now() + LIVE_RETRY_DELAY;
+        }
+        playbackQueue = [];
+        if (speechError.value === 'offline_missing') {
+          offlineStatus.value = 'offlineNeedsDownload';
+          stopLiveSpeech();
+        }
+      }
+    } finally {
+      if (activePlayback === playback) {
+        activePlayback = undefined;
+        speakingText.value = '';
+        refreshPlaybackStatus();
+        if (playbackQueue.length) void playNext();
+      }
+    }
+  }
+
+  function queueSpeech(text, kind, start) {
+    if (/[^\s\p{P}]/u.test(text)) playbackQueue.push({ text: text.trim(), kind, start });
+  }
+
+  function speechReady() {
+    if (offlineBlocked.value) return false;
+    speechError.value = '';
+    try {
+      if (mode.value === 'gemini') {
+        if (!keySaved.value) throw new Error('key_required');
+        player.prime();
+      } else if (mode.value === 'shenava') {
+        offlinePlayer.prime();
+      } else {
+        if (!globalThis.speechSynthesis) throw new Error('speech_missing');
+        if (!browserVoice(replyLanguage.value)) throw new Error('voice_missing');
+      }
+      return true;
+    } catch (error) {
+      speechError.value = errorCode(error, 'speech_failed');
+      return false;
+    }
+  }
+
+  function readNow() {
+    if (manualPending.value) {
+      stopPlayback('manual');
+      return;
+    }
+    if (!draft.value.trim() || !speechReady()) return;
+    clearTimeout(typingTimer);
+    spokenCursor = draft.value.length;
+    playbackQueue = playbackQueue.filter(job => job.kind !== 'live');
+    let remaining = draft.value;
+    while (remaining) {
+      const chunk = nextChunk(remaining, true);
+      queueSpeech(chunk, 'manual');
+      remaining = remaining.slice(chunk.length);
+    }
+    refreshPlaybackStatus();
+    void playNext();
+  }
+
+  function stopLiveSpeech() {
+    liveSpeech.value = false;
+    clearTimeout(typingTimer);
+    lastTypedAt = 0;
+    liveRetryAt = 0;
+    recentIntervals = [];
+    stopPlayback();
+  }
+
+  function toggleSpeech() {
+    if (liveSpeech.value) {
+      stopLiveSpeech();
+    } else if (speechReady()) {
+      spokenCursor = draft.value.length;
+      liveSpeech.value = true;
+      refreshPlaybackStatus();
+    }
+  }
+
+  function speakPending(flush = false) {
+    if (!liveSpeech.value || composing || performance.now() < liveRetryAt) return;
+    let pending = draft.value.slice(spokenCursor);
+    let chunk = nextChunk(pending, flush);
+    while (chunk) {
+      queueSpeech(chunk, 'live', spokenCursor);
+      spokenCursor += chunk.length;
+      pending = pending.slice(chunk.length);
+      chunk = nextChunk(pending, flush);
+    }
+    void playNext();
+  }
+
+  function changeDraft(value, typed = true) {
+    if (draft.value === value) return;
+    if (liveSpeech.value) {
+      spokenCursor = moveSpeechCursor(draft.value, value, spokenCursor);
+      // Keep each unread live chunk's start aligned with the edited draft.
+      for (const job of [activePlayback, ...playbackQueue]) {
+        if (job?.kind === 'live') job.start = moveSpeechCursor(draft.value, value, job.start);
+      }
+    }
+    draft.value = value;
+    markChanged();
+    onDraftChange();
+    clearTimeout(typingTimer);
+    if (!typed) {
+      spokenCursor = value.length;
+      return;
+    }
+    if (liveSpeech.value) {
+      const now = performance.now();
+      const elapsed = now - lastTypedAt;
+      if (lastTypedAt && elapsed < 4500) recentIntervals = [...recentIntervals.slice(-6), elapsed];
+      lastTypedAt = now;
+      speakPending();
+      const pause = Math.max(typingPause(recentIntervals), liveRetryAt - now);
+      if (draft.value.slice(spokenCursor).trim()) typingTimer = setTimeout(() => speakPending(true), pause);
+    }
+  }
+
+  function input(event) {
+    if (!composing && !event.isComposing) changeDraft(event.target.value);
+  }
+
+  function compositionStart() {
+    composing = true;
+  }
+
+  function compositionEnd(event) {
+    composing = false;
+    changeDraft(event.target.value);
+    if (liveSpeech.value && draft.value.slice(spokenCursor).trim()) {
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => speakPending(true), typingPause(recentIntervals));
+    }
+  }
+
+  return {
+    voiceStatus, speechError, liveSpeech, manualPending, speakingText,
+    readNow, stopLiveSpeech, toggleSpeech, changeDraft, input, compositionStart, compositionEnd,
+  };
+}

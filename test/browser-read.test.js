@@ -15,7 +15,7 @@ test('browser reading moves on when Chrome never reports the end of an utterance
   };
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   try {
-    const { browserRead } = await import('../docs/speech.js');
+    const { browserRead } = await import('../docs/browser-speech.js');
     let started = 0;
     const reading = browserRead('سلام دوست من', 'fa-IR', new AbortController().signal, () => started++);
     spoken[0].onstart();
