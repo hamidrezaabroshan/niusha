@@ -24,6 +24,7 @@ createApp({
   setup() {
     const settings = loadSettings();
     const locale = ref(settings.locale === 'en' ? 'en' : 'fa');
+    const theme = ref(['light', 'dark'].includes(settings.theme) ? settings.theme : 'system');
     const mode = ref(['browser', 'gemini', 'shenava'].includes(settings.mode) ? settings.mode : 'shenava');
     const spoken = ref(mode.value === 'shenava' ? DEFAULT_LANGUAGE :
       mode.value === 'gemini' && settings.spoken === 'auto' ? 'auto' : knownLanguage(settings.spoken));
@@ -149,7 +150,7 @@ createApp({
     function savePreferences() {
       try {
         saveSettings({
-          locale: locale.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
+          locale: locale.value, theme: theme.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
           replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, faceToFace: faceToFace.value, captionSize: captionSize.value,
           voices: { ...voiceChoices },
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
@@ -200,6 +201,15 @@ createApp({
       document.documentElement.dir = value === 'fa' ? 'rtl' : 'ltr';
       document.title = `${t('name')} · ${t('tagline')}`;
     }, { immediate: true });
+    // The inline script in index.html applies the same theme before the first paint.
+    const systemDark = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      const dark = theme.value === 'dark' || (theme.value === 'system' && systemDark.matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0a1320' : '#101e31');
+    }
+    systemDark.addEventListener('change', applyTheme);
+    watch(theme, applyTheme, { immediate: true });
     watch(mode, (value, previous) => {
       stopListening();
       stopLiveSpeech();
@@ -220,7 +230,7 @@ createApp({
       alternativeKeys.value = false;
       updateVoice();
     });
-    watch([locale, mode, spoken, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
+    watch([locale, theme, mode, spoken, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
     watch(voiceChoices, savePreferences, { deep: true });
 
     onMounted(async () => {
@@ -249,7 +259,7 @@ createApp({
     });
 
     return {
-      t, locale, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
+      t, locale, theme, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
       faceToFace, faceText,
       captionSizes, captionSize, newCaptionsBelow, captionsScrolled, showNewestCaptions, voiceOptions, selectedVoice,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
