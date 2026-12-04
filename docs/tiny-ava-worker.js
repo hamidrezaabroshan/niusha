@@ -4,6 +4,11 @@
 
 const SAMPLE_RATE = 24000;
 const PEAK = 0.99;
+// The small models garble long input, so text is read in short parts.
+const SEGMENT_WORDS = 14;
+const G2P_WORDS = 6;
+const G2P_CHARS = 48;
+const SEGMENT_GAP = Math.round(SAMPLE_RATE * 0.12);
 
 // Exact 84-symbol unified FA + EN table (matches results/v2_bilingual/tiny-ava-v2.json)
 const SYMBOLS = [
@@ -114,6 +119,48 @@ function splitPunctChunks(text) {
   const tail = text.slice(start).trim();
   if (tail) pieces.push([false, tail]);
   return pieces;
+}
+
+// Split text into groups of whole words within the word and character limits.
+function groupWords(text, maxWords, maxChars = Infinity) {
+  const groups = [];
+  let group = [];
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (group.length && (group.length >= maxWords || [...group, word].join(" ").length > maxChars)) {
+      groups.push(group.join(" "));
+      group = [];
+    }
+    group.push(word);
+  }
+  if (group.length) groups.push(group.join(" "));
+  return groups;
+}
+
+// Split a reply into short utterances at clause punctuation or the word limit.
+function splitSegments(text) {
+  const segments = [];
+  let current = "";
+  const close = () => {
+    if (/[\p{L}\p{N}]/u.test(current)) segments.push(current.trim());
+    current = "";
+  };
+  for (const [isPunct, val] of splitPunctChunks(normalizeText(text))) {
+    if (isPunct) {
+      current += val;
+      if (".!?…;:,".includes(val)) close();
+      continue;
+    }
+    groupWords(val, SEGMENT_WORDS).forEach((group, index) => {
+      // A part cut at the word limit ends with a comma so its intonation continues.
+      if (index) {
+        current += ",";
+        close();
+      }
+      current += (current ? " " : "") + group;
+    });
+  }
+  close();
+  return segments;
 }
 
 function splitLangSpans(piece) {
@@ -270,7 +317,12 @@ async function phonemizeSentence(sentence) {
       continue;
     }
     for (const [lang, span] of splitLangSpans(val)) {
-      const words = lang === "fa" ? repr1ToWords(await runFaG2P(span)) : englishToWords(span);
+      const words = [];
+      if (lang === "fa") {
+        for (const group of groupWords(span, G2P_WORDS, G2P_CHARS)) words.push(...repr1ToWords(await runFaG2P(group)));
+      } else {
+        words.push(...englishToWords(span));
+      }
       for (const w of words) {
         const prev = syms[syms.length - 1];
         if (PHONE_SET.has(prev) || prev === UNK) { syms.push(SP); stress.push(0); }
@@ -295,25 +347,49 @@ function limitPeak(wave) {
   return out;
 }
 
+async function synthesizeSegment(text, voice) {
+  const ph = await phonemizeSentence(text);
+  if (!ph) return null;
+  const n = ph.ids.length;
+  const out = await ttsSess.run({
+    tokens: new ort.Tensor("int64", BigInt64Array.from(ph.ids.map(BigInt)), [1, n]),
+    stress: new ort.Tensor("int64", BigInt64Array.from(ph.stress.map(BigInt)), [1, n]),
+    voice: new ort.Tensor("int64", BigInt64Array.from([BigInt(VOICES.indexOf(voice))]), [1]),
+    speed: new ort.Tensor("float32", Float32Array.of(1), [1]),
+    pitch_shift: new ort.Tensor("float32", Float32Array.of(0), [1]),
+    pitch_range: new ort.Tensor("float32", Float32Array.of(1.05), [1]),
+  });
+  return out.audio.data;
+}
+
+function joinAudio(parts) {
+  const length = parts.reduce((total, part) => total + part.length, 0) + SEGMENT_GAP * (parts.length - 1);
+  const audio = new Float32Array(length);
+  let offset = 0;
+  for (const part of parts) {
+    audio.set(part, offset);
+    offset += part.length + SEGMENT_GAP;
+  }
+  return audio;
+}
+
 async function synthesize({ id, text, voice }) {
   try {
     await loadAll();
-    const ph = await phonemizeSentence(text);
-    if (!ph) throw new Error("Nothing pronounceable found in text.");
-
-    const n = ph.ids.length;
-    const out = await ttsSess.run({
-      tokens: new ort.Tensor("int64", BigInt64Array.from(ph.ids.map(BigInt)), [1, n]),
-      stress: new ort.Tensor("int64", BigInt64Array.from(ph.stress.map(BigInt)), [1, n]),
-      voice: new ort.Tensor("int64", BigInt64Array.from([BigInt(VOICES.indexOf(voice))]), [1]),
-      speed: new ort.Tensor("float32", Float32Array.of(1), [1]),
-      pitch_shift: new ort.Tensor("float32", Float32Array.of(0), [1]),
-      pitch_range: new ort.Tensor("float32", Float32Array.of(1.05), [1]),
-    });
-    const audio = new Float32Array(limitPeak(out.audio.data));
+    const parts = [];
+    for (const segment of splitSegments(text)) {
+      // The page stopped waiting: skip the remaining parts.
+      if (cancelled.delete(id)) return;
+      const part = await synthesizeSegment(segment, voice);
+      if (part) parts.push(part);
+    }
+    if (!parts.length) throw new Error("Nothing pronounceable found in text.");
+    const audio = new Float32Array(limitPeak(joinAudio(parts)));
     postMessage({ type: "done", id, audio, sampleRate: SAMPLE_RATE }, [audio.buffer]);
   } catch (error) {
     postMessage({ type: "error", id, code: error.message === "offline_missing" ? "offline_missing" : "ava_unavailable" });
+  } finally {
+    cancelled.delete(id);
   }
 }
 

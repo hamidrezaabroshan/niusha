@@ -2,7 +2,7 @@
 // installed copies check this URL for updates.
 
 const start = new URL(self.registration.scope);
-const shellCache = 'niusha-shell-v4-' + start.href;
+const shellCache = 'niusha-shell-v5-' + start.href;
 const paths = [
   './', 'app.js', 'config.js', 'gemini.js', 'i18n.js', 'pcm-worklet.js', 'offline-models.js',
   'pwa.js', 'shenava.js', 'shenava-worker.js', 'speech.js', 'speech-text.js', 'storage.js',
@@ -38,6 +38,7 @@ self.addEventListener('activate', event => {
     caches.delete('niusha-shell-v1-' + start.href),
     caches.delete('niusha-shell-v2-' + start.href),
     caches.delete('niusha-shell-v3-' + start.href),
+    caches.delete('niusha-shell-v4-' + start.href),
   ]).then(() => self.clients.claim()));
 });
 
