@@ -4,7 +4,24 @@ export const Recognition = globalThis.SpeechRecognition ?? globalThis.webkitSpee
 const AudioEngine = globalThis.AudioContext ?? globalThis.webkitAudioContext;
 const LIVE_SOCKET = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 
-export function browserCaptions(language, callbacks, signal) {
+export async function openMicrophone(signal, audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true }) {
+  signal.throwIfAborted();
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('mic_missing');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio });
+    if (signal.aborted) {
+      for (const track of stream.getTracks()) track.stop();
+      signal.throwIfAborted();
+    }
+    return stream;
+  } catch (error) {
+    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') throw new Error('mic_permission');
+    if (error.name === 'NotFoundError' || error.name === 'NotReadableError') throw new Error('mic_missing');
+    throw error;
+  }
+}
+
+export async function browserCaptions(language, callbacks, signal) {
   const debug = new URLSearchParams(globalThis.location?.search).get('debugSpeech') === '1';
   const openedAt = performance.now();
   let attempt = 0;
@@ -18,7 +35,17 @@ export function browserCaptions(language, callbacks, signal) {
     log?.('unavailable');
     throw new Error('recognition_missing');
   }
-  signal.throwIfAborted();
+  callbacks.connecting('micRequesting');
+  try {
+    // Ask for site microphone access before handing capture to the speech service.
+    const stream = await openMicrophone(signal, true);
+    for (const track of stream.getTracks()) track.stop();
+    signal.throwIfAborted();
+  } catch (error) {
+    if (!signal.aborted) log?.('microphone request failed', { code: error.message });
+    throw error;
+  }
+  callbacks.connecting();
   let recognition;
   let endTimer;
   let timer;
@@ -124,7 +151,7 @@ export function browserCaptions(language, callbacks, signal) {
       }
       const errors = {
         'not-allowed': 'mic_permission',
-        'service-not-allowed': 'mic_permission',
+        'service-not-allowed': 'recognition_service',
         'audio-capture': 'mic_missing',
         'language-not-supported': 'recognition_language',
       };
@@ -165,7 +192,8 @@ export function browserCaptions(language, callbacks, signal) {
       active = true;
     } catch (error) {
       log?.('start threw', { name: error.name });
-      callbacks.error('recognition_failed');
+      const blocked = error.name === 'NotAllowedError' || error.name === 'SecurityError';
+      callbacks.error(blocked ? 'mic_permission' : 'recognition_failed');
     }
   }
   start();
@@ -187,7 +215,7 @@ export function browserCaptions(language, callbacks, signal) {
 }
 
 export async function geminiCaptions(language, callbacks, signal) {
-  if (!navigator.mediaDevices?.getUserMedia || !AudioEngine) throw new Error('mic_missing');
+  if (!AudioEngine) throw new Error('mic_missing');
   const context = new AudioEngine();
   let stream;
   let socket;
@@ -208,9 +236,8 @@ export async function geminiCaptions(language, callbacks, signal) {
   const resumed = context.resume();
   resumed.catch(() => {});
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-    });
+    callbacks.connecting('micRequesting');
+    stream = await openMicrophone(signal);
     signal.throwIfAborted();
     for (const track of stream.getAudioTracks()) {
       track.addEventListener('ended', () => { if (!signal.aborted) callbacks.error('mic_missing'); });
@@ -272,8 +299,6 @@ export async function geminiCaptions(language, callbacks, signal) {
     };
   } catch (error) {
     stop();
-    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') throw new Error('mic_permission');
-    if (error.name === 'NotFoundError' || error.name === 'NotReadableError') throw new Error('mic_missing');
     throw error;
   }
 }

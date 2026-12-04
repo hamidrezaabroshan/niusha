@@ -1,6 +1,8 @@
+import { openMicrophone } from './speech.js';
+
 export async function shenavaCaptions(callbacks, signal) {
   const AudioEngine = globalThis.AudioContext ?? globalThis.webkitAudioContext;
-  if (!navigator.mediaDevices?.getUserMedia || !AudioEngine || !globalThis.AudioWorkletNode) {
+  if (!AudioEngine || !globalThis.AudioWorkletNode) {
     throw new Error('mic_missing');
   }
   const context = new AudioEngine();
@@ -25,11 +27,16 @@ export async function shenavaCaptions(callbacks, signal) {
   }
 
   signal.addEventListener('abort', stop, { once: true });
-  // Resume within the click that starts listening. Open the microphone after model setup.
+  // Resume within the click that starts listening.
   const resumed = context.resume();
   resumed.catch(() => {});
   try {
+    callbacks.connecting('micRequesting');
+    stream = await openMicrophone(signal);
     signal.throwIfAborted();
+    for (const track of stream.getAudioTracks()) {
+      track.addEventListener('ended', () => { if (!signal.aborted) callbacks.error('mic_missing'); });
+    }
     callbacks.connecting('shenavaLoading');
     worker = new Worker(new URL('./shenava-worker.js', import.meta.url), { type: 'module' });
     await new Promise((resolve, reject) => {
@@ -62,14 +69,6 @@ export async function shenavaCaptions(callbacks, signal) {
       }
     };
     worker.onerror = () => { if (!signal.aborted) callbacks.error('shenava_unavailable'); };
-    callbacks.connecting();
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-    });
-    signal.throwIfAborted();
-    for (const track of stream.getAudioTracks()) {
-      track.addEventListener('ended', () => { if (!signal.aborted) callbacks.error('mic_missing'); });
-    }
     await resumed;
     await context.audioWorklet.addModule(new URL('./microphone.js', import.meta.url));
     signal.throwIfAborted();
@@ -99,8 +98,6 @@ export async function shenavaCaptions(callbacks, signal) {
     };
   } catch (error) {
     stop();
-    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') throw new Error('mic_permission');
-    if (error.name === 'NotFoundError' || error.name === 'NotReadableError') throw new Error('mic_missing');
     throw error;
   }
 }

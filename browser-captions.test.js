@@ -5,6 +5,11 @@ test('browser captions retain interrupted speech and drain the final result on s
   const location = Object.getOwnPropertyDescriptor(globalThis, 'location');
   const info = t.mock.method(console, 'info', () => {});
   Object.defineProperty(globalThis, 'location', { configurable: true, value: { search: '?debugSpeech=1' } });
+  const permission = t.mock.method(Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true, value: { getUserMedia() {} },
+  }).mediaDevices, 'getUserMedia');
+  const releaseMic = t.mock.fn();
+  permission.mock.mockImplementation(async () => ({ getTracks: () => [{ stop: releaseMic }] }));
   let engine;
   let starts = 0;
   let stops = 0;
@@ -25,7 +30,11 @@ test('browser captions retain interrupted speech and drain the final result on s
       interim: text => { interim = text; },
       ended: () => session.abort(),
     };
-    const finish = browserCaptions('fa-IR', callbacks, session.signal);
+    const starting = browserCaptions('fa-IR', callbacks, session.signal);
+    assert.deepEqual(permission.mock.calls[0].arguments, [{ audio: true }]);
+    assert.equal(starts, 0);
+    const finish = await starting;
+    assert.equal(releaseMic.mock.callCount(), 1);
     engine.onstart();
     engine.onaudiostart();
     const result = (transcript, isFinal = false) => ({ 0: { transcript }, isFinal });
@@ -39,6 +48,7 @@ test('browser captions retain interrupted speech and drain the final result on s
     engine.onend();
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(starts, 2);
+    assert.equal(permission.mock.callCount(), 1);
     assert.notEqual(engine, previousEngine);
     previousEngine.onresult({ results: [result('late', true)] });
     previousEngine.onerror({ error: 'not-allowed' });
@@ -68,7 +78,7 @@ test('browser captions retain interrupted speech and drain the final result on s
     const quietSession = new AbortController();
     let includeCaptionText = false;
     const capturedText = [];
-    browserCaptions('fa-IR', {
+    await browserCaptions('fa-IR', {
       ...callbacks,
       includeCaptionText: () => includeCaptionText,
       diagnostic: (event, details, text) => { if (event === 'result') capturedText.push(text); },
@@ -87,7 +97,7 @@ test('browser captions retain interrupted speech and drain the final result on s
     t.mock.getter(Object.getPrototypeOf(globalThis.navigator), 'userAgent', () => 'Chrome Android');
     const androidSession = new AbortController();
     const androidCaptions = [];
-    browserCaptions('fa-IR', { ...callbacks, final: text => androidCaptions.push(text) }, androidSession.signal);
+    await browserCaptions('fa-IR', { ...callbacks, final: text => androidCaptions.push(text) }, androidSession.signal);
     engine.onresult({ results: [result('سلام')] });
     engine.onspeechend();
     assert.equal(stops, 2);
@@ -98,7 +108,23 @@ test('browser captions retain interrupted speech and drain the final result on s
     androidSession.abort();
     assert.deepEqual(androidCaptions, ['سلام', 'خوبی؟']);
     assert.equal(info.mock.callCount(), entries.length);
+
+    const startsBeforeDenied = starts;
+    permission.mock.mockImplementationOnce(async () => { throw new DOMException('', 'NotAllowedError'); });
+    await assert.rejects(browserCaptions('fa-IR', callbacks, new AbortController().signal), { message: 'mic_permission' });
+    assert.equal(starts, startsBeforeDenied);
+
+    const awaitingPermission = new AbortController();
+    const latePermission = Promise.withResolvers();
+    permission.mock.mockImplementationOnce(() => latePermission.promise);
+    const cancelledStart = browserCaptions('fa-IR', callbacks, awaitingPermission.signal);
+    awaitingPermission.abort();
+    latePermission.resolve({ getTracks: () => [{ stop: releaseMic }] });
+    await assert.rejects(cancelledStart, { name: 'AbortError' });
+    assert.equal(starts, startsBeforeDenied);
+    assert.equal(releaseMic.mock.callCount(), 4);
   } finally {
+    delete navigator.mediaDevices;
     delete globalThis.SpeechRecognition;
     if (location) Object.defineProperty(globalThis, 'location', location);
     else delete globalThis.location;

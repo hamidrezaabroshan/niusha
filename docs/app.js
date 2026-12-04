@@ -220,6 +220,10 @@ createApp({
         return;
       }
       if (offlineBlocked.value) return;
+      if (!globalThis.isSecureContext) {
+        listeningError.value = 'mic_insecure';
+        return;
+      }
       const session = new AbortController();
       listeningSession = session;
       finishCaptions = undefined;
@@ -241,11 +245,12 @@ createApp({
       try {
         if (mode.value === 'browser') {
           browserLogStatus.value = '';
-          finishCaptions = browserCaptions(spoken.value, {
+          const finish = await browserCaptions(spoken.value, {
             ...callbacks,
             diagnostic: recordBrowserDiagnostic,
             includeCaptionText: () => includeBrowserLogText.value,
           }, session.signal);
+          if (listeningSession === session) finishCaptions = finish;
         } else if (mode.value === 'shenava') {
           const finish = await shenavaCaptions(callbacks, session.signal);
           if (listeningSession === session) finishCaptions = finish;
@@ -254,7 +259,10 @@ createApp({
           await geminiCaptions(spoken.value, callbacks, session.signal);
         }
       } catch (error) {
-        callbacks.error(errorCode(error, mode.value === 'shenava' ? 'shenava_unavailable' : 'gemini_unavailable'));
+        const fallback = {
+          browser: 'recognition_failed', shenava: 'shenava_unavailable', gemini: 'gemini_unavailable',
+        };
+        callbacks.error(errorCode(error, fallback[mode.value]));
       }
     }
 
