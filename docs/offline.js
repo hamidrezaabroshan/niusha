@@ -1,21 +1,65 @@
-const SHELL = 'niusha-shell-v2-' + self.registration.scope;
-const files = ['./','index.html','styles.css','app.js','config.js','gemini.js','i18n.js','microphone.js','offline-models.js','shenava-worker.js','shenava.js','speech-text.js','speech.js','storage.js','tiny-ava.js','tiny-ava-worker.js','vendor/vue-3.5.46.global.prod.js','vendor/vazirmatn.woff2'];
-const urls = new Set(files.map(path => new URL(path, self.registration.scope).href));
+const start = new URL(self.registration.scope);
+const shellCache = 'niusha-shell-v3-' + start.href;
+const paths = [
+  './', 'app.js', 'config.js', 'gemini.js', 'i18n.js', 'microphone.js', 'offline-models.js',
+  'pwa.js', 'shenava.js', 'shenava-worker.js', 'speech.js', 'speech-text.js', 'storage.js',
+  'styles.css', 'tiny-ava.js', 'tiny-ava-worker.js', 'manifest.webmanifest', 'icon-192.png',
+  'icon-512.png', 'vendor/vue-3.5.46.global.prod.js', 'vendor/vazirmatn.woff2',
+];
+const urls = new Set(paths.map(path => new URL(path, start).href));
+let refreshing;
+let refreshedAt = 0;
+
+function refreshShell() {
+  if (refreshing) return refreshing;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  refreshing = (async () => {
+    const cache = await caches.open(shellCache);
+    // Cache.addAll publishes the new files together after all requests succeed.
+    await cache.addAll([...urls].map(url => new Request(url, { cache: 'reload', signal: controller.signal })));
+    refreshedAt = Date.now();
+  })().finally(() => {
+    clearTimeout(timer);
+    refreshing = undefined;
+  });
+  return refreshing;
+}
+
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(SHELL).then(cache =>
-    cache.addAll(files.map(path => new Request(path, { cache: 'reload' })))
-  ).then(() => self.skipWaiting()));
+  event.waitUntil(refreshShell().then(() => self.skipWaiting()));
 });
+
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.delete('niusha-shell-v1-' + self.registration.scope).then(() => self.clients.claim()));
+  event.waitUntil(Promise.all([
+    caches.delete('niusha-shell-v1-' + start.href),
+    caches.delete('niusha-shell-v2-' + start.href),
+  ]).then(() => self.clients.claim()));
 });
+
+self.addEventListener('message', event => {
+  if (event.data !== 'refresh-app' || !event.ports[0]) return;
+  const port = event.ports[0];
+  event.waitUntil(refreshShell().then(
+    () => port.postMessage(true),
+    () => port.postMessage(false)
+  ));
+});
+
 self.addEventListener('fetch', event => {
-  const request = event.request;
-  if (request.method !== 'GET' || !urls.has(request.url)) return;
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  const appNavigation = request.mode === 'navigate' && url.origin === start.origin
+    && (url.pathname === start.pathname || url.pathname === start.pathname + 'index.html');
+  if (!appNavigation && !urls.has(url.href)) return;
+
   event.respondWith((async () => {
-    const cache = await caches.open(SHELL);
-    const hit = await cache.match(request);
-    if (hit) return hit;
-    return fetch(request);
+    // A manual refresh has already fetched the files immediately before reloading.
+    if (appNavigation && Date.now() - refreshedAt > 2000) {
+      await refreshShell().catch(() => {});
+    }
+    const hit = await caches.match(appNavigation ? start.href : url.href, { cacheName: shellCache });
+    return hit ?? fetch(request);
   })());
 });

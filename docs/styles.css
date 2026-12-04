@@ -40,7 +40,8 @@ h1, h2, p { margin: 0; }
   border-block-end: 3px solid #588f79;
 }
 .header-inner, .brand { display: flex; align-items: center; gap: 15px; }
-.header-inner { justify-content: space-between; }
+.header-inner { justify-content: space-between; flex-wrap: wrap; }
+.header-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .brand h1 { font-size: 2rem; font-weight: 820; line-height: 1.15; }
 .brand p { color: #cbe0d7; font-size: .91rem; margin-block-start: 4px; }
 .brand-mark {

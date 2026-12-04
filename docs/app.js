@@ -5,11 +5,13 @@ import { geminiRequest } from './gemini.js';
 import { browserCaptions, browserRead, browserVoice, createAudioPlayer, geminiCaptions, Recognition } from './speech.js';
 import { moveSpeechCursor, nextChunk, typingPause } from './speech-text.js';
 import { tinyAvaBuffer } from './tiny-ava.js';
+import { offerAppInstallation, refreshAppFiles } from './pwa.js';
 import { shenavaCaptions } from './shenava.js';
 import { forgetKey, hasKey, loadRecovery, loadSettings, saveKey, saveRecovery, saveSettings } from './storage.js';
 
 const { computed, createApp, nextTick, onMounted, reactive, ref, watch } = globalThis.Vue;
 const BROWSER_LOG_LIMIT = 1000;
+const RESTORE_AFTER_REFRESH = 'niusha:restore-after-refresh';
 const keyboardLayouts = {
   'fa-IR': [
     ['ض ص ث ق ف غ ع ه خ ح ج چ', 'ش س ی ب ل ا ت ن م ک گ', 'ظ ط ز ر ذ د پ و ژ آ', '، . ؟ !'],
@@ -72,6 +74,9 @@ createApp({
     const editor = ref(null);
     const captionLog = ref(null);
     const settingsDialog = ref(null);
+    const installDialog = ref(null);
+    const appInstalled = ref(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+    const refreshStatus = ref('');
     const geminiDialog = ref(null);
     const saveDialog = ref(null);
     const recoveryDialog = ref(null);
@@ -508,14 +513,40 @@ createApp({
     }
 
     function autoSave() {
-      if (recoveryCopy || !recoveryDirty) return;
+      if (recoveryCopy || !recoveryDirty) return true;
       try {
         saveRecovery(turns.value, draft.value);
         recoveryDirty = false;
         recoveryStatus.value = 'recoverySaved';
+        return true;
       } catch {
         recoveryStatus.value = 'autosave_error';
+        return false;
       }
+    }
+
+    async function installApp() {
+      const prompted = await offerAppInstallation().catch(() => false);
+      if (!prompted) installDialog.value.showModal();
+    }
+
+    async function fullRefresh() {
+      if (refreshStatus.value === 'refreshingApp') return;
+      refreshStatus.value = 'refreshingApp';
+      if (!await refreshAppFiles()) {
+        refreshStatus.value = 'refreshAppError';
+        return;
+      }
+      if (!autoSave()) {
+        refreshStatus.value = 'refreshSaveError';
+        return;
+      }
+      try {
+        sessionStorage.setItem(RESTORE_AFTER_REFRESH, '1');
+      } catch {
+        // The recovery prompt can restore the conversation without session storage.
+      }
+      location.reload();
     }
 
     function resolveRecovery(restore) {
@@ -652,9 +683,18 @@ createApp({
       }).catch(() => { offlineStatus.value = 'offline_download_error'; });
       updateVoice();
       globalThis.speechSynthesis?.addEventListener('voiceschanged', updateVoice);
+      addEventListener('appinstalled', () => { appInstalled.value = true; });
+      let afterRefresh = false;
+      try {
+        afterRefresh = sessionStorage.getItem(RESTORE_AFTER_REFRESH) === '1';
+        sessionStorage.removeItem(RESTORE_AFTER_REFRESH);
+      } catch {}
       try {
         recoveryCopy = loadRecovery();
-        if (recoveryCopy) recoveryDialog.value.showModal();
+        if (recoveryCopy) {
+          if (afterRefresh) resolveRecovery(true);
+          else recoveryDialog.value.showModal();
+        }
       } catch {
         recoveryStatus.value = 'recovery_error';
       }
@@ -680,6 +720,7 @@ createApp({
       t, locale, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, interim, detected, voiceStatus,
+      installDialog, appInstalled, refreshStatus, installApp, fullRefresh,
       offlineStatus, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
       speechError, browserVoiceAvailable, browserRecognitionAvailable: Boolean(Recognition), liveSpeech,
       hasBrowserLog, browserLogStatus, includeBrowserLogText, exportBrowserLog,
@@ -691,4 +732,3 @@ createApp({
     };
   },
 }).mount('#app');
-if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('./offline.js', import.meta.url)).catch(() => {});

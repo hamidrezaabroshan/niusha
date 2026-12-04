@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#eef4f2">
+  <meta name="theme-color" content="#102e31">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
   <title>نیوشا</title>
   <link rel="stylesheet" href="./styles.css">
   <script src="./vendor/vue-3.5.46.global.prod.js" defer></script>
@@ -20,11 +23,19 @@
           <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
           <div><h1>{{ t('name') }}</h1><p>{{ t('tagline') }}</p></div>
         </div>
-        <button type="button" class="button plain settings-button" @click="settingsDialog.showModal()">{{ t('settings') }}</button>
+        <div class="header-actions">
+          <button v-if="!appInstalled" type="button" class="button plain settings-button"
+            @click="installApp">{{ t('installApp') }}</button>
+          <button type="button" class="button plain settings-button" :disabled="refreshStatus === 'refreshingApp'"
+            @click="fullRefresh">{{ t('fullRefresh') }}</button>
+          <button type="button" class="button plain settings-button" @click="settingsDialog.showModal()">{{ t('settings') }}</button>
+        </div>
       </div>
     </header>
 
     <main class="shell">
+      <p v-if="refreshStatus" class="notice" :class="{ error: refreshStatus !== 'refreshingApp' }"
+        role="status">{{ t(refreshStatus) }}</p>
       <section class="mode-bar" aria-labelledby="mode-title">
         <div class="mode-controls">
           <h2 id="mode-title">{{ t('mode') }}</h2>
@@ -251,6 +262,17 @@
           <button class="button plain" type="button" :disabled="saving" @click="saveDialog.close()">{{ t('cancel') }}</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog ref="installDialog" aria-labelledby="install-title">
+      <div class="dialog-body">
+        <h2 id="install-title">{{ t('installApp') }}</h2>
+        <p>{{ t('installApple') }}</p>
+        <p>{{ t('installBrowser') }}</p>
+        <form method="dialog" class="dialog-actions">
+          <button type="submit" class="button primary">{{ t('close') }}</button>
+        </form>
+      </div>
     </dialog>
 
     <dialog ref="recoveryDialog" aria-labelledby="recovery-title" @cancel.prevent>
