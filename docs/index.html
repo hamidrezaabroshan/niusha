@@ -55,10 +55,7 @@
         </div>
         <details class="mode-about">
           <summary>{{ t('aboutMode') }}</summary>
-          <p>{{ t(`${mode}Info`) }}
-            <a v-if="mode === 'shenava'" href="https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5" target="_blank" rel="noopener noreferrer">{{ t('shenavaModelLink') }}</a>
-            <a v-if="mode === 'shenava'" href="https://huggingface.co/mehdi-hf/tiny-ava" target="_blank" rel="noopener noreferrer" dir="ltr">Powered by tiny-ava (Mehdi Allahyari / OncillaAI)</a>
-          </p>
+          <p>{{ t(`${mode}Info`) }}</p>
         </details>
       </section>
 
@@ -226,6 +223,10 @@
         <button type="button" class="button plain save-button" :disabled="!turns.length" @click="openSave">
           <span aria-hidden="true">↓</span>{{ t('save') }}
         </button>
+        <p class="credits">
+          <a href="https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5" target="_blank" rel="noopener noreferrer">{{ t('shenavaModelLink') }}</a>
+          <a href="https://huggingface.co/mehdi-hf/tiny-ava" target="_blank" rel="noopener noreferrer" dir="ltr">Powered by tiny-ava (Mehdi Allahyari / OncillaAI)</a>
+        </p>
       </footer>
     </main>
 
