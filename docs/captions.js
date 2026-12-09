@@ -12,6 +12,7 @@ export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBl
   const newCaptionsBelow = ref(false);
   const listening = ref('micOff');
   const listeningError = ref('');
+  const listeningNotice = ref('');
   const browserLog = [];
   const hasBrowserLog = ref(false);
   const includeBrowserLogText = ref(false);
@@ -49,6 +50,7 @@ export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBl
     listeningSession = undefined;
     finishCaptions = undefined;
     listening.value = 'micOff';
+    listeningNotice.value = '';
     interim.value = '';
     detected.value = '';
   }
@@ -81,6 +83,7 @@ export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBl
 
   async function toggleListening() {
     listeningError.value = '';
+    listeningNotice.value = '';
     if (listeningSession && finishCaptions) {
       listening.value = 'finishingCaptions';
       finishCaptions();
@@ -101,9 +104,13 @@ export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBl
     listening.value = 'connecting';
     const current = action => value => { if (listeningSession === session) action(value); };
     const callbacks = {
-      ended: current(stopListening),
+      ended: current(notice => {
+        stopListening();
+        listeningNotice.value = notice ?? '';
+      }),
       ready: current(() => { listening.value = 'listening'; }),
       connecting: current(status => { listening.value = status ?? 'connecting'; }),
+      notice: current(value => { listeningNotice.value = value; }),
       interim: current(text => { scrollCaptions(); interim.value = text; }),
       final: current(text => { scrollCaptions(); addTurn('caption', text); }),
       detected: current(language => { detected.value = language; }),
@@ -146,7 +153,7 @@ export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBl
   }, { flush: 'sync' });
 
   return {
-    newCaptionsBelow, listening, listeningError, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
+    newCaptionsBelow, listening, listeningError, listeningNotice, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
     captionsScrolled, showNewestCaptions, stopListening, exportBrowserLog, toggleListening,
   };
 }

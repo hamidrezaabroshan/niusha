@@ -2,16 +2,21 @@
 import { openMicrophone } from './microphone.js';
 
 export const Recognition = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
-// Chrome can keep a recognizer open that no longer delivers results. Recycle it after this
-// long without a result; during silence the restart is harmless.
-const RECOGNITION_STALL_MS = 12_000;
-// Chrome can also stop updating a long unfinished caption mid-speech without ever finalizing it.
-const UNFINISHED_STALL_MS = 4_000;
-// Phone browsers handle continuous recognition badly: Android Chrome stops delivering new
-// results or rewrites the result list after the first utterance. There, recognize one
-// utterance per recognizer and start a new one after each ends.
-const phoneBrowser = () => /Android|iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent ?? '')
+const CAPTURE_START_TIMEOUT_MS = 12_000;
+const CAPTION_RESPONSE_TIMEOUT_MS = 12_000;
+export function isAndroid() {
+  return globalThis.navigator?.userAgentData?.platform === 'Android'
+    || /Android/i.test(globalThis.navigator?.userAgent ?? '');
+}
+
+// Use one utterance per recognizer on phones, where continuous recognition can stall.
+const phoneBrowser = () => /iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent ?? '')
   || globalThis.navigator?.userAgentData?.mobile === true;
+
+function chromeSupportsAudioTrack() {
+  const chrome = globalThis.navigator?.userAgentData?.brands?.find(({ brand }) => brand === 'Google Chrome');
+  return Number.parseInt(chrome?.version, 10) >= 135 && Boolean(navigator.mediaDevices?.getUserMedia);
+}
 
 export async function browserCaptions(language, callbacks, signal) {
   const debug = new URLSearchParams(globalThis.location?.search).get('debugSpeech') === '1';
@@ -27,33 +32,41 @@ export async function browserCaptions(language, callbacks, signal) {
     log?.('unavailable');
     throw new Error('recognition_missing');
   }
+  signal.throwIfAborted();
   callbacks.connecting('micRequesting');
-  try {
-    // Ask for site microphone access before handing capture to the speech service.
-    const stream = await openMicrophone(signal, true);
-    for (const track of stream.getTracks()) track.stop();
-    signal.throwIfAborted();
-  } catch (error) {
-    if (!signal.aborted) log?.('microphone request failed', { code: error.message });
-    throw error;
-  }
-  callbacks.connecting();
   let recognition;
   let endTimer;
   let timer;
-  let stallTimer;
+  let captureStartTimer;
+  let captionTimer;
   let active = false;
+  let captureStarted = false;
   let finishing = false;
   let finalCount = 0;
   let pending = '';
   let failures = 0;
   let retryDelay = 0;
-  const continuous = !phoneBrowser();
+  const android = isAndroid();
+  const continuous = !android && !phoneBrowser();
+  let microphone;
+  function releaseMicrophone() {
+    for (const track of microphone?.getTracks() ?? []) track.stop();
+    microphone = undefined;
+  }
+  if (continuous && chromeSupportsAudioTrack()) {
+    // Chrome can detect speech with its default input and still return empty results.
+    microphone = await openMicrophone(signal);
+    if (signal.aborted) {
+      releaseMicrophone();
+      signal.throwIfAborted();
+    }
+  }
 
   log?.('session opened', {
     language,
     api: Recognition === globalThis.SpeechRecognition ? 'SpeechRecognition' : 'webkitSpeechRecognition',
     continuous,
+    input: microphone ? 'microphone-track' : 'browser-microphone',
     interimResults: true,
   });
 
@@ -66,11 +79,18 @@ export async function browserCaptions(language, callbacks, signal) {
     callbacks.interim('');
   }
 
+  function showNoCaption() {
+    clearTimeout(captionTimer);
+    if (!signal.aborted && !finishing) callbacks.notice?.('recognitionNoCaption');
+  }
+
   signal.addEventListener('abort', () => {
     log?.('session closed', { abortingRecognition: active });
     clearTimeout(timer);
     clearTimeout(endTimer);
-    clearTimeout(stallTimer);
+    clearTimeout(captureStartTimer);
+    clearTimeout(captionTimer);
+    releaseMicrophone();
     flush();
     if (active) recognition.abort();
   }, { once: true });
@@ -81,77 +101,103 @@ export async function browserCaptions(language, callbacks, signal) {
     recognition.continuous = continuous;
     recognition.interimResults = true;
     if (log) {
-      for (const event of ['audiostart', 'soundstart', 'soundend', 'speechstart', 'speechend', 'nomatch']) {
+      for (const event of ['soundstart', 'soundend', 'speechend']) {
         recognition['on' + event] = () => log(event);
       }
     }
 
     const engine = recognition;
-    // Set when this code aborts the recognizer, so its late events cannot count as failures.
+    // Completed or aborted recognizers can still dispatch events before the next attempt starts.
     let retired = false;
-    let stopping = false;
-    function recycle(reason) {
-      if (retired || engine !== recognition || !active || signal.aborted || finishing) return;
-      if (reason === 'no results' && pending && !stopping) {
-        // Ask the service to finalize the unfinished caption, then replace it if it does not end.
-        log?.('finalizing stalled caption');
-        stopping = true;
-        engine.stop();
-        awaitEnd();
-        return;
-      }
-      log?.('recycling recognizer', { reason });
-      retired = true;
-      engine.abort();
-      handleEnd();
-    }
+    let hasCaption = false;
+    let heardSpeech = false;
     function awaitEnd() {
       if (!active || signal.aborted || finishing) return;
+      clearTimeout(captureStartTimer);
+      clearTimeout(captionTimer);
       clearTimeout(endTimer);
-      endTimer = setTimeout(() => recycle('end timed out'), 1200);
+      // Allow the last result to arrive before giving up on a missing end event.
+      endTimer = setTimeout(() => {
+        log?.('recycling recognizer', { reason: 'end timed out' });
+        retired = true;
+        engine.abort();
+        handleEnd();
+      }, 2000);
     }
-    function watchForStall() {
-      clearTimeout(stallTimer);
-      stallTimer = setTimeout(() => recycle('no results'), pending ? UNFINISHED_STALL_MS : RECOGNITION_STALL_MS);
-    }
-    // Android Chrome can stay open after the first utterance without capturing another.
-    if (/Android/i.test(globalThis.navigator?.userAgent ?? '')) {
-      engine.onspeechend = () => {
-        if (engine !== recognition || !active || finishing || signal.aborted) return;
-        log?.('speechend');
-        engine.stop();
-        awaitEnd();
-      };
-    }
-    engine.onaudioend = () => { log?.('audioend'); awaitEnd(); };
-    recognition.onstart = () => {
+    engine.onstart = () => {
       log?.('start');
+      if (signal.aborted || finishing || captureStarted) return;
+      callbacks.connecting();
+      // Start the watchdog after recognition starts so permission prompts can stay open.
+      captureStartTimer = setTimeout(() => {
+        log?.('audio start timed out');
+        callbacks.error('recognition_failed');
+      }, CAPTURE_START_TIMEOUT_MS);
+    };
+    engine.onaudiostart = () => {
+      log?.('audiostart');
       if (signal.aborted || finishing) return;
-      watchForStall();
+      captureStarted = true;
+      clearTimeout(captureStartTimer);
       callbacks.ready();
+    };
+    engine.onaudioend = () => {
+      log?.('audioend');
+      if (signal.aborted || finishing) return;
+      callbacks.connecting();
+      awaitEnd();
+    };
+    engine.onspeechstart = () => {
+      log?.('speechstart');
+      if (signal.aborted || finishing) return;
+      heardSpeech = true;
+      clearTimeout(captionTimer);
+      // Chrome can detect speech and then deliver neither a result nor an error.
+      captionTimer = setTimeout(() => {
+        log?.('caption response timed out');
+        showNoCaption();
+      }, CAPTION_RESPONSE_TIMEOUT_MS);
+    };
+    engine.onnomatch = () => {
+      log?.('nomatch');
+      showNoCaption();
     };
     recognition.onresult = ({ resultIndex, results }) => {
       if (!active || signal.aborted) return;
-      failures = 0;
       // Some phone browsers restart or rewrite the result list; follow it rather than wait
       // for indexes that never arrive.
       if (resultIndex < finalCount) finalCount = resultIndex;
       const previousFinalCount = finalCount;
       const finalTexts = callbacks.includeCaptionText?.() ? [] : undefined;
+      let emptyFinals = 0;
       while (finalCount < results.length && results[finalCount].isFinal) {
-        const text = results[finalCount++][0].transcript;
+        const text = results[finalCount++][0]?.transcript ?? '';
+        if (!text.trim()) {
+          emptyFinals++;
+          continue;
+        }
+        hasCaption = true;
         finalTexts?.push(text);
         callbacks.final(text);
       }
       const interim = [];
       for (let index = finalCount; index < results.length; index++) {
-        interim.push(results[index][0].transcript.trim());
+        const text = results[index][0]?.transcript.trim();
+        if (text) interim.push(text);
       }
       pending = interim.join(' ').trim();
-      if (!finishing && !stopping) watchForStall();
+      const newFinals = finalCount - previousFinalCount;
+      if (pending || newFinals > emptyFinals) {
+        clearTimeout(captionTimer);
+        failures = 0;
+        callbacks.notice?.('');
+      } else if (emptyFinals) {
+        showNoCaption();
+      }
       log?.('result', {
         resultIndex,
-        newFinals: finalCount - previousFinalCount,
+        newFinals,
+        emptyFinals,
         totalFinals: finalCount,
         interimResults: interim.length,
       }, finalTexts && { final: finalTexts, interim: pending });
@@ -162,7 +208,7 @@ export async function browserCaptions(language, callbacks, signal) {
       if (signal.aborted || finishing) return;
       if (error === 'no-speech') return awaitEnd();
       if (error === 'network' || error === 'aborted') {
-        if (failures >= 3) {
+        if (android || failures >= 3) {
           callbacks.error(error === 'network' ? 'recognition_network' : 'recognition_failed');
           return;
         }
@@ -182,15 +228,24 @@ export async function browserCaptions(language, callbacks, signal) {
     function handleEnd() {
       log?.('end', { finishing, closed: signal.aborted, totalFinals: finalCount });
       if (!active) return;
+      retired = true;
       active = false;
       clearTimeout(endTimer);
-      clearTimeout(stallTimer);
+      clearTimeout(captureStartTimer);
+      clearTimeout(captionTimer);
       if (signal.aborted) return;
+      const noCaption = !hasCaption && !pending;
       flush();
       if (finishing) {
         callbacks.ended();
         return;
       }
+      if (android && noCaption) {
+        log?.('paused after empty recognition');
+        callbacks.ended('androidRecognitionPaused');
+        return;
+      }
+      if (heardSpeech && noCaption && retryDelay === 0) showNoCaption();
       callbacks.connecting();
       log?.('restart scheduled', { delayMs: retryDelay, consecutiveFailures: failures });
       timer = setTimeout(start, retryDelay);
@@ -206,12 +261,19 @@ export async function browserCaptions(language, callbacks, signal) {
   }
   function start() {
     if (signal.aborted || finishing) return;
+    const audioTrack = microphone?.getAudioTracks()[0];
+    if (microphone && audioTrack?.readyState !== 'live') {
+      callbacks.error('mic_missing');
+      return;
+    }
     finalCount = 0;
+    captureStarted = false;
     attempt++;
     log?.('start requested', { visibility: globalThis.document?.visibilityState });
     try {
       configure();
-      recognition.start();
+      if (audioTrack) recognition.start(audioTrack);
+      else recognition.start();
       active = true;
     } catch (error) {
       log?.('start threw', { name: error.name });
@@ -231,10 +293,15 @@ export async function browserCaptions(language, callbacks, signal) {
     finishing = true;
     log?.('stop requested', { active });
     clearTimeout(timer);
-    clearTimeout(stallTimer);
-    if (!active) return callbacks.ended();
+    clearTimeout(captureStartTimer);
+    clearTimeout(captionTimer);
+    if (!active || !captureStarted) {
+      releaseMicrophone();
+      return callbacks.ended();
+    }
     clearTimeout(endTimer);
     recognition.stop();
+    releaseMicrophone();
     // Release the UI even if the service never acknowledges the stop.
     timer = setTimeout(() => {
       log?.('stop timed out');

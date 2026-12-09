@@ -105,6 +105,7 @@
         <details class="mode-about">
           <summary>{{ t('aboutMode') }}</summary>
           <p>{{ t(`${mode}Info`) }}</p>
+          <p v-if="mode === 'browser' && androidSpeech">{{ t('androidSpeechHint') }}</p>
         </details>
       </section>
 
@@ -137,6 +138,7 @@
             <span class="status-dot" aria-hidden="true"></span>{{ t(listening) }}
             <span v-if="spoken === 'auto' && detected" class="detected">{{ t('detected') }} · {{ languageLabel(detected) }}</span>
           </div>
+          <p v-if="listeningNotice" class="quiet hint" role="status">{{ t(listeningNotice) }}</p>
           <p v-if="offlineBlocked && listening === 'micOff'" class="quiet hint">{{ t('needsModels') }}</p>
           <p v-if="listeningError || (mode === 'browser' && !browserRecognitionAvailable)" class="notice error" role="alert">
             {{ t(listeningError || 'recognition_missing') }}

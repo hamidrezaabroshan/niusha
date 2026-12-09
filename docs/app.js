@@ -1,7 +1,7 @@
 import { DEFAULT_LANGUAGE, LANGUAGES } from './config.js';
 import { messages } from './i18n.js';
 import { downloadOfflineModels, hasOfflineModels, offlineAssetCount } from './offline-models.js';
-import { browserVoice, matchVoices, Recognition } from './browser-speech.js';
+import { browserVoice, isAndroid, matchVoices, Recognition } from './browser-speech.js';
 import { useCaptions } from './captions.js';
 import { useConversation } from './conversation.js';
 import { useGeminiKey } from './gemini-key.js';
@@ -111,7 +111,7 @@ createApp({
       },
     });
     const {
-      newCaptionsBelow, listening, listeningError, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
+      newCaptionsBelow, listening, listeningError, listeningNotice, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
       captionsScrolled, showNewestCaptions, stopListening, exportBrowserLog, toggleListening,
     } = useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBlocked, keySaved, addTurn, errorCode });
     const {
@@ -263,10 +263,10 @@ createApp({
       faceToFace, faceText,
       captionSizes, captionSize, newCaptionsBelow, captionsScrolled, showNewestCaptions, voiceOptions, selectedVoice,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
-      geminiDialog, saveDialog, recoveryDialog, listening, listeningError, interim, detected, voiceStatus,
+      geminiDialog, saveDialog, recoveryDialog, listening, listeningError, listeningNotice, interim, detected, voiceStatus,
       installDialog, appInstalled, refreshStatus, installApp, fullRefresh,
       offlineStatus, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
-      speechError, browserVoiceAvailable, browserRecognitionAvailable: Boolean(Recognition), liveSpeech,
+      speechError, browserVoiceAvailable, browserRecognitionAvailable: Boolean(Recognition), androidSpeech: isAndroid(), liveSpeech,
       hasBrowserLog, browserLogStatus, includeBrowserLogText, exportBrowserLog,
       manualPending, settingsError, recoveryStatus, saveStatus, fileName, saving, canPickFile, keyInput, keySaved,
       keyBusy, keyStatus, simplify, correct, simplifiedCaptions, toggleListening, chooseMode, enableGemini,
