@@ -4,6 +4,11 @@ import { openMicrophone } from './microphone.js';
 export const Recognition = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
 const CAPTURE_START_TIMEOUT_MS = 12_000;
 const CAPTION_RESPONSE_TIMEOUT_MS = 12_000;
+// An empty recognizer that ends sooner than this counts as a quick failure. Android ends an
+// empty single-utterance session after several seconds of silence, which is not a failure.
+const QUICK_END_MS = 1000;
+const QUICK_END_LIMIT = 6;
+const RECONNECT_DELAY_MAX_MS = 4000;
 export function isAndroid() {
   return globalThis.navigator?.userAgentData?.platform === 'Android'
     || /Android/i.test(globalThis.navigator?.userAgent ?? '');
@@ -46,6 +51,9 @@ export async function browserCaptions(language, callbacks, signal) {
   let pending = '';
   let failures = 0;
   let retryDelay = 0;
+  let quickEnds = 0;
+  let everCaptured = false;
+  let lastAudioEnd;
   const android = isAndroid();
   const continuous = !android && !phoneBrowser();
   let microphone;
@@ -111,6 +119,9 @@ export async function browserCaptions(language, callbacks, signal) {
     let retired = false;
     let hasCaption = false;
     let heardSpeech = false;
+    const startedAt = Date.now();
+    // A recognizer that ended without a caption may still deliver its final result.
+    let acceptLateFinal = false;
     function awaitEnd() {
       if (!active || signal.aborted || finishing) return;
       clearTimeout(captureStartTimer);
@@ -127,7 +138,7 @@ export async function browserCaptions(language, callbacks, signal) {
     engine.onstart = () => {
       log?.('start');
       if (signal.aborted || finishing || captureStarted) return;
-      callbacks.connecting();
+      callbacks.connecting(everCaptured ? 'reconnecting' : undefined);
       // Start the watchdog after recognition starts so permission prompts can stay open.
       captureStartTimer = setTimeout(() => {
         log?.('audio start timed out');
@@ -135,16 +146,20 @@ export async function browserCaptions(language, callbacks, signal) {
       }, CAPTURE_START_TIMEOUT_MS);
     };
     engine.onaudiostart = () => {
-      log?.('audiostart');
+      log?.('audiostart', lastAudioEnd === undefined ? undefined
+        : { gapSinceAudioEndMs: Math.round(performance.now() - lastAudioEnd) });
       if (signal.aborted || finishing) return;
       captureStarted = true;
+      everCaptured = true;
+      lastAudioEnd = undefined;
       clearTimeout(captureStartTimer);
       callbacks.ready();
     };
     engine.onaudioend = () => {
       log?.('audioend');
+      lastAudioEnd = performance.now();
       if (signal.aborted || finishing) return;
-      callbacks.connecting();
+      callbacks.connecting('reconnecting');
       awaitEnd();
     };
     engine.onspeechstart = () => {
@@ -240,23 +255,53 @@ export async function browserCaptions(language, callbacks, signal) {
         callbacks.ended();
         return;
       }
-      if (android && noCaption) {
-        log?.('paused after empty recognition');
-        callbacks.ended('androidRecognitionPaused');
+      acceptLateFinal = noCaption;
+      // Silence and empty sessions are normal on Android, where each recognizer hears one
+      // utterance. Keep listening, but slow down when recognizers keep ending at once.
+      const quick = noCaption && Date.now() - startedAt < QUICK_END_MS;
+      quickEnds = quick ? quickEnds + 1 : 0;
+      if (quickEnds > QUICK_END_LIMIT) {
+        log?.('session failed', { status: 'recognition_failed', quickEnds });
+        callbacks.error('recognition_failed');
         return;
       }
+      if (quickEnds) retryDelay = Math.max(retryDelay, Math.min(250 * 2 ** (quickEnds - 1), RECONNECT_DELAY_MAX_MS));
       if (heardSpeech && noCaption && retryDelay === 0) showNoCaption();
-      callbacks.connecting();
-      log?.('restart scheduled', { delayMs: retryDelay, consecutiveFailures: failures });
+      callbacks.connecting('reconnecting');
+      log?.('restart scheduled', {
+        delayMs: retryDelay,
+        consecutiveFailures: failures,
+        quickEnds,
+        caption: !noCaption,
+        sinceAudioEndMs: lastAudioEnd === undefined ? undefined : Math.round(performance.now() - lastAudioEnd),
+      });
       timer = setTimeout(start, retryDelay);
       retryDelay = 0;
     }
     recognition.onend = handleEnd;
-    // Ignore late service events after a replacement recognizer takes ownership.
+    function lateResult({ resultIndex = 0, results }) {
+      if (signal.aborted) return;
+      const texts = [];
+      for (let index = resultIndex; index < results.length; index++) {
+        const text = results[index].isFinal ? results[index][0]?.transcript ?? '' : '';
+        if (text.trim()) texts.push(text);
+      }
+      if (!texts.length) return;
+      acceptLateFinal = false;
+      log?.('late final result', { finals: texts.length },
+        callbacks.includeCaptionText?.() ? { final: texts } : undefined);
+      for (const text of texts) callbacks.final(text);
+    }
+    // Ignore late service events after a replacement recognizer takes ownership, except a
+    // final caption from a recognizer that ended without showing any words.
     for (const name of ['onstart', 'onresult', 'onerror', 'onend', 'onaudioend', 'onspeechend',
       'onaudiostart', 'onsoundstart', 'onsoundend', 'onspeechstart', 'onnomatch']) {
       const handle = engine[name];
-      if (handle) engine[name] = event => { if (engine === recognition && !retired) handle(event); };
+      if (!handle) continue;
+      engine[name] = event => {
+        if (engine === recognition && !retired) handle(event);
+        else if (name === 'onresult' && acceptLateFinal) lateResult(event);
+      };
     }
   }
   function start() {

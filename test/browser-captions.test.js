@@ -51,7 +51,7 @@ test('browser captions retain interrupted speech and drain the final result on s
     assert.equal(interim, 'revised words');
     const previousEngine = engine;
     engine.onaudioend();
-    assert.equal(status, 'connecting');
+    assert.equal(status, 'reconnecting');
     engine.onerror({ error: 'no-speech' });
     engine.onend();
     previousEngine.onerror({ error: 'not-allowed' });
@@ -314,46 +314,6 @@ test('caption lifecycle across platform settings and spoken languages', async t 
         session.abort();
         delete navigator.userAgentData;
         delete navigator.mediaDevices;
-      }
-    });
-
-    await t.test('Android resumes after words and pauses after an empty attempt', async () => {
-      userAgent = 'Linux; Android 15';
-      for (const ending of ['no-speech', 'nomatch', 'empty final']) {
-        const session = new AbortController();
-        const finalCaptions = [];
-        const notices = [];
-        await browserCaptions('fa-IR', {
-          connecting() {}, ready() {}, interim() {},
-          final: text => { if (text.trim()) finalCaptions.push(text); },
-          error: assert.fail,
-          ended(notice) { notices.push(notice); session.abort(); },
-        }, session.signal);
-        const firstAttempt = attempts;
-        const previousStops = stops;
-        engine.onaudiostart();
-        engine.onspeechend?.();
-        engine.onaudioend();
-        t.mock.timers.tick(1500);
-        engine.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'سلام' }, isFinal: true }] });
-        engine.onend();
-        t.mock.timers.tick(0);
-        assert.equal(attempts, firstAttempt + 1);
-        assert.equal(stops, previousStops);
-        assert.deepEqual(finalCaptions, ['سلام']);
-
-        engine.onaudiostart();
-        engine.onaudioend();
-        if (ending === 'no-speech') engine.onerror({ error: ending });
-        if (ending === 'nomatch') engine.onnomatch?.();
-        if (ending === 'empty final') {
-          engine.onresult({ resultIndex: 0, results: [{ 0: { transcript: '  ' }, isFinal: true }] });
-        }
-        engine.onend();
-        t.mock.timers.tick(24_000);
-        assert.deepEqual(notices, ['androidRecognitionPaused']);
-        assert.deepEqual(finalCaptions, ['سلام']);
-        assert.equal(attempts, firstAttempt + 1);
       }
     });
 
