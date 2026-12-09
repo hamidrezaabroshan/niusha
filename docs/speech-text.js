@@ -1,12 +1,12 @@
 import { SPEECH_LIMIT } from './config.js';
 
-export function nextChunk(text, flush = false, limit = SPEECH_LIMIT) {
+export function nextChunk(text, flush = false, limit = SPEECH_LIMIT, { splitAtSentence = true } = {}) {
   const trimmed = text.trimStart();
   const chars = Array.from(trimmed);
   const leadingLength = text.length - trimmed.length;
   const sample = chars.slice(0, limit).join('');
   const sentence = /(?:[!?؟…]+|\.+(?![\p{L}\p{N}.]))[»”"'’)\]]*|\n/u;
-  const end = sentence.exec(trimmed);
+  const end = splitAtSentence ? sentence.exec(trimmed) : null;
   if (end && end.index + end[0].length <= sample.length) {
     return text.slice(0, leadingLength + end.index + end[0].length);
   }

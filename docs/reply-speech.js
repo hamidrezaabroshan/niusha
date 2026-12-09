@@ -7,6 +7,7 @@ import { tinyAvaBuffer } from './tiny-ava.js';
 
 const { ref } = globalThis.Vue;
 const LIVE_RETRY_DELAY = 5000;
+const LOCAL_ENGLISH_REPLY_LIMIT = 1000;
 
 // onDraftChange runs after each draft edit, before live speech reacts to it.
 export function useReplySpeech({
@@ -139,9 +140,14 @@ export function useReplySpeech({
     retryTimer = undefined;
     spokenCursor = draft.value.length;
     playbackQueue = playbackQueue.filter(job => job.kind !== 'live');
+    const useLongReply = mode.value === 'browser' && replyLanguage.value === 'en-US'
+      && browserVoice(replyLanguage.value, selectedVoice.value)?.localService;
     let start = 0;
     while (start < draft.value.length) {
-      const chunk = nextChunk(draft.value.slice(start), true);
+      const remaining = draft.value.slice(start);
+      const chunk = useLongReply
+        ? nextChunk(remaining, true, LOCAL_ENGLISH_REPLY_LIMIT, { splitAtSentence: false })
+        : nextChunk(remaining, true);
       queueSpeech(chunk, 'manual', start);
       start += chunk.length;
     }

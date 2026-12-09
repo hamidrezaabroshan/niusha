@@ -18,14 +18,17 @@ export function browserRecognitionProfile(navigator = globalThis.navigator) {
     : /Firefox\/|FxiOS\//i.test(agent) ? 'firefox'
     : chrome || /CriOS\//i.test(agent) ? 'chrome'
     : /Version\/.*Safari\//i.test(agent) ? 'safari' : 'other';
-  const continuous = os !== 'android' && os !== 'ios' && !hints?.mobile;
+  const chromeVersion = Number.parseInt(chrome?.version, 10);
+  const desktop = os !== 'android' && os !== 'ios' && !hints?.mobile;
+  // Chrome 158 on Android can deliver multiple final captions in one microphone session.
+  const continuous = desktop || (os === 'android' && family === 'chrome' && chromeVersion >= 158);
 
   return {
     os,
     family,
     continuous,
     // Keep the explicit live track on the desktop Chrome versions using this capture path.
-    useAudioTrack: continuous && family === 'chrome' && Number.parseInt(chrome?.version, 10) >= 135
+    useAudioTrack: desktop && family === 'chrome' && chromeVersion >= 135
       && Boolean(navigator?.mediaDevices?.getUserMedia),
     retryServiceErrors: os !== 'android',
     serviceError: os === 'ios' ? 'recognition_ios'

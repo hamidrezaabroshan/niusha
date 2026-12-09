@@ -5,10 +5,11 @@ test('the reply queue handles edits, failed playback, retries, and cancellation'
   const ref = value => ({ value });
   const spoken = [];
   const turns = [];
+  let localVoice = false;
   globalThis.Vue = { ref };
   globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
   globalThis.speechSynthesis = {
-    getVoices: () => [{ lang: 'en-US' }],
+    getVoices: () => ['en-US', 'fa-IR'].map(lang => ({ lang, localService: localVoice })),
     speak: utterance => spoken.push(utterance),
     cancel() {},
     resume() {},
@@ -21,10 +22,10 @@ test('the reply queue handles edits, failed playback, retries, and cancellation'
   });
   const { useReplySpeech } = await import('../docs/reply-speech.js');
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  const setup = (text = '') => {
+  const setup = (text = '', language = 'en-US') => {
     spoken.length = turns.length = 0;
     return useReplySpeech({
-      mode: ref('browser'), replyLanguage: ref('en-US'), selectedVoice: ref(''), draft: ref(text),
+      mode: ref('browser'), replyLanguage: ref(language), selectedVoice: ref(''), draft: ref(text),
       offlineStatus: ref(''), offlineBlocked: ref(false), keySaved: ref(false), errorCode: error => error.message,
       reserveTurn: () => 1, addTurn: (_side, reply) => turns.push(reply), markChanged() {}, onDraftChange() {},
     });
@@ -75,6 +76,42 @@ test('the reply queue handles edits, failed playback, retries, and cancellation'
     assert.equal(spoken[1].text, 'First sentence.');
     assert.deepEqual(turns, []);
     reply.stopLiveSpeech();
+  });
+
+  await t.test('a local browser voice reads multiple sentences in one utterance on demand', async () => {
+    localVoice = true;
+    const text = 'First sentence. Second sentence. Third sentence.';
+    const reply = setup(text);
+    try {
+      reply.readNow();
+      assert.deepEqual(spoken.map(utterance => utterance.text), [text]);
+      spoken[0].onstart();
+      spoken[0].onend();
+      await settle();
+      assert.deepEqual(turns, [text]);
+      assert.equal(reply.manualPending.value, false);
+    } finally {
+      localVoice = false;
+    }
+  });
+
+  await t.test('a local Persian voice keeps sentence-sized playback', async () => {
+    localVoice = true;
+    const sentences = ['قطار آبی ساعت هفت می‌رسد.', 'نزدیک در ورودی منتظر من بمانید.'];
+    const text = sentences.join(' ');
+    const reply = setup(text, 'fa-IR');
+    try {
+      reply.readNow();
+      for (let index = 0; index < spoken.length; index++) {
+        assert.equal(spoken[index].text, sentences[index]);
+        spoken[index].onstart();
+        spoken[index].onend();
+        await settle();
+      }
+      assert.deepEqual(turns, sentences);
+    } finally {
+      localVoice = false;
+    }
   });
 
   await t.test('a browser timeout advances the queue without exporting the uncertain reply', async () => {
