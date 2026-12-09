@@ -2,7 +2,7 @@
 // installed copies check this URL for updates.
 
 const start = new URL(self.registration.scope);
-const shellCache = 'niusha-shell-v8-' + start.href;
+const shellCache = 'niusha-shell-v9-' + start.href;
 const paths = [
   './', 'app.js', 'audio-player.js', 'browser-recognition-profile.js', 'browser-speech.js', 'captions.js', 'config.js', 'conversation.js',
   'gemini.js', 'gemini-key.js', 'gemini-live.js', 'i18n.js', 'keyboard.js', 'microphone.js', 'pcm-worklet.js',
@@ -43,6 +43,7 @@ self.addEventListener('activate', event => {
     caches.delete('niusha-shell-v5-' + start.href),
     caches.delete('niusha-shell-v6-' + start.href),
     caches.delete('niusha-shell-v7-' + start.href),
+    caches.delete('niusha-shell-v8-' + start.href),
   ]).then(() => self.clients.claim()));
 });
 

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REWRITE_LIMIT, SPEECH_LIMIT } from '../docs/config.js';
-import { downloadOfflineModels, hasOfflineModels, offlineAssetCount, readOfflineAssets, shenavaAssets } from '../docs/offline-models.js';
+import {
+  downloadOfflineModels, hasOfflineModels, hasPreviousShenavaModel, offlineAssetCount, readOfflineAssets,
+  shenavaAssets, tinyAvaAssets, ortAssets,
+} from '../docs/offline-models.js';
 import { moveSpeechCursor, nextChunk, typingPause } from '../docs/speech-text.js';
 import { listRecoveries, saveRecovery } from '../docs/storage.js';
 import worker from '../worker.js';
@@ -32,10 +35,12 @@ test('live speech at the Unicode limit waits for a space and leaves the remainde
   assert.equal(pending.slice(chunk.length), 'تهران بزرگ ');
 });
 
-test('offline model download resumes missing files and both runs use the saved assets', async t => {
+function mockModelCaches(t) {
   const stores = new Map();
   const previousCaches = globalThis.caches;
   globalThis.caches = {
+    async has(name) { return stores.has(name); },
+    async delete(name) { return stores.delete(name); },
     async open(name) {
       if (!stores.has(name)) stores.set(name, new Map());
       const files = stores.get(name);
@@ -52,6 +57,12 @@ test('offline model download resumes missing files and both runs use the saved a
     if (previousCaches) globalThis.caches = previousCaches;
     else delete globalThis.caches;
   });
+  return stores;
+}
+
+test('offline model download resumes missing files and both runs use the saved assets', async t => {
+  mockModelCaches(t);
+  assert.equal(await hasPreviousShenavaModel(), false);
   const failedUrl = shenavaAssets.urls[1];
   let fail = true;
   const fetch = t.mock.method(globalThis, 'fetch', async url =>
@@ -71,6 +82,33 @@ test('offline model download resumes missing files and both runs use the saved a
   const assets = await readOfflineAssets(shenavaAssets);
   assert.deepEqual(await Promise.all(assets.map(asset => asset.text())), shenavaAssets.urls);
   assert.equal(fetch.mock.callCount(), offlineAssetCount + 1);
+});
+
+test('the Shenava upgrade preserves the old cache until the replacement is ready', async t => {
+  const stores = mockModelCaches(t);
+  const [runtime, weights, vad] = shenavaAssets.urls;
+  const oldCache = 'niusha-rizeh-v1.5';
+  stores.set(oldCache, new Map([[runtime, new Response(runtime)], ['old weights', new Response('v1.5')]]));
+  for (const { cache, urls } of [tinyAvaAssets, ortAssets]) {
+    stores.set(cache, new Map(urls.map(url => [url, new Response(url)])));
+  }
+
+  let fail = true;
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(await hasPreviousShenavaModel(), true);
+    return fail && url === vad ? new Response(null, { status: 503 }) : new Response(url);
+  });
+
+  assert.equal(await hasPreviousShenavaModel(), true);
+  await assert.rejects(downloadOfflineModels(() => {}), /offline_download_error/);
+  assert.equal(await hasPreviousShenavaModel(), true);
+  assert.equal(await hasOfflineModels(), false);
+
+  fail = false;
+  await downloadOfflineModels(() => {});
+  assert.equal(await hasOfflineModels(), true);
+  assert.equal(await hasPreviousShenavaModel(), false);
+  assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]), [weights, vad, vad]);
 });
 
 test('editing earlier spoken text preserves the boundary of pending text', () => {

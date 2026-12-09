@@ -22,8 +22,13 @@ export const ortAssets = {
   urls: ['ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'].map(path => ORT + path),
 };
 
+const previousShenavaCache = 'niusha-rizeh-v1.5';
 const groups = [shenavaAssets, tinyAvaAssets, ortAssets];
 export const offlineAssetCount = groups.reduce((total, group) => total + group.urls.length, 0);
+
+export function hasPreviousShenavaModel() {
+  return caches.has(previousShenavaCache);
+}
 
 export async function hasOfflineModels() {
   for (const { cache, urls } of groups) {
@@ -40,13 +45,18 @@ export async function downloadOfflineModels(report) {
     const store = await caches.open(cache);
     for (const url of urls) {
       if (!await store.match(url)) {
-        const response = await fetch(url, { credentials: 'omit' });
+        const saved = cache === shenavaAssets.cache
+          ? await caches.match(url, { cacheName: previousShenavaCache })
+          : undefined;
+        const response = saved ?? await fetch(url, { credentials: 'omit' });
         if (!response.ok) throw new Error('offline_download_error');
         await store.put(url, response);
       }
       report(++completed);
     }
   }
+  // Leave the previous download available until all current files have been saved.
+  await caches.delete(previousShenavaCache).catch(() => {});
 }
 
 export function readOfflineAssets({ cache, urls }) {

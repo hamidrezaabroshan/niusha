@@ -1,6 +1,6 @@
 import { DEFAULT_LANGUAGE, LANGUAGES } from './config.js';
 import { messages } from './i18n.js';
-import { downloadOfflineModels, hasOfflineModels, offlineAssetCount } from './offline-models.js';
+import { downloadOfflineModels, hasOfflineModels, hasPreviousShenavaModel, offlineAssetCount } from './offline-models.js';
 import { matchVoices, Recognition } from './browser-speech.js';
 import { browserRecognitionProfile } from './browser-recognition-profile.js';
 import { useCaptions } from './captions.js';
@@ -87,6 +87,14 @@ createApp({
     });
     const settingsError = ref('');
     const offlineStatus = ref('offlineChecking');
+    const updatingOfflineModel = ref(false);
+    const offlineStatusLabel = computed(() => {
+      if (!updatingOfflineModel.value) return offlineStatus.value;
+      return {
+        offlineDownloading: 'offlineUpdating',
+        offline_download_error: 'offline_update_error',
+      }[offlineStatus.value] ?? offlineStatus.value;
+    });
     const downloadedAssets = ref(0);
     const offlineBlocked = computed(() => mode.value === 'shenava' && offlineStatus.value !== 'offlineReady');
     const replyOfflineBlocked = computed(() => replyMode.value === 'shenava' && offlineStatus.value !== 'offlineReady');
@@ -143,6 +151,17 @@ createApp({
       try {
         await downloadOfflineModels(count => { downloadedAssets.value = count; });
         offlineStatus.value = 'offlineReady';
+        updatingOfflineModel.value = false;
+      } catch {
+        offlineStatus.value = 'offline_download_error';
+      }
+    }
+
+    async function checkOfflineModels() {
+      try {
+        updatingOfflineModel.value = await hasPreviousShenavaModel();
+        if (updatingOfflineModel.value) await prepareOfflineModels();
+        else offlineStatus.value = await hasOfflineModels() ? 'offlineReady' : 'offlineNeedsDownload';
       } catch {
         offlineStatus.value = 'offline_download_error';
       }
@@ -240,9 +259,10 @@ createApp({
     watch(voiceChoices, savePreferences, { deep: true });
 
     onMounted(async () => {
-      hasOfflineModels().then(ready => {
-        offlineStatus.value = ready ? 'offlineReady' : 'offlineNeedsDownload';
-      }).catch(() => { offlineStatus.value = 'offline_download_error'; });
+      checkOfflineModels();
+      addEventListener('online', () => {
+        if (updatingOfflineModel.value && offlineStatus.value === 'offline_download_error') prepareOfflineModels();
+      });
       updateVoice();
       globalThis.speechSynthesis?.addEventListener('voiceschanged', updateVoice);
       addEventListener('appinstalled', () => { appInstalled.value = true; });
@@ -271,7 +291,7 @@ createApp({
       keyboardRows, languages, spokenLanguages, languageLabel, turns, draft, editor, transcriptLog, settingsDialog,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, listeningNotice, interim, detected, voiceStatus,
       installDialog, appInstalled, refreshStatus, installApp, fullRefresh,
-      offlineStatus, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
+      offlineStatus, offlineStatusLabel, updatingOfflineModel, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
       speechError, browserReplyFallback, replyOfflineBlocked, browserRecognitionAvailable: Boolean(Recognition),
       androidSpeech: browserRecognitionProfile().os === 'android', liveSpeech,
       hasBrowserLog, browserLogStatus, includeBrowserLogText, exportBrowserLog,

@@ -93,13 +93,13 @@
             <button type="button" :aria-pressed="mode === 'gemini'" @click="chooseMode('gemini')">{{ t('gemini') }}</button>
           </div>
         </div>
-        <div v-if="mode === 'shenava' || browserReplyFallback" class="offline-download">
-          <button v-if="offlineStatus !== 'offlineReady'" type="button" class="button primary"
-            :disabled="offlineStatus === 'offlineChecking' || offlineStatus === 'offlineDownloading'"
-            @click="prepareOfflineModels">{{ t('offlineDownload') }}</button>
+        <div v-if="mode === 'shenava' || browserReplyFallback || updatingOfflineModel" class="offline-download">
+          <button v-if="offlineStatus !== 'offlineReady' && (!updatingOfflineModel || offlineStatus !== 'offlineDownloading')"
+            type="button" class="button primary" :disabled="offlineStatus === 'offlineChecking' || offlineStatus === 'offlineDownloading'"
+            @click="prepareOfflineModels">{{ t(updatingOfflineModel ? 'offlineRetryUpdate' : 'offlineDownload') }}</button>
           <p class="status" :class="{ 'status-on': offlineStatus === 'offlineReady', error: offlineStatus === 'offline_download_error' }"
-            role="status">{{ t(offlineStatus) }}</p>
-          <progress v-if="offlineStatus === 'offlineDownloading'" :aria-label="t('offlineDownloading')"
+            role="status">{{ t(offlineStatusLabel) }}</p>
+          <progress v-if="offlineStatus === 'offlineDownloading'" :aria-label="t(offlineStatusLabel)"
             :value="downloadedAssets" :max="offlineAssetCount"></progress>
         </div>
         <details class="mode-about">
