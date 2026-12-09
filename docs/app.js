@@ -13,7 +13,7 @@ import { tinyAvaVoices } from './tiny-ava.js';
 import { offerAppInstallation, refreshAppFiles } from './pwa.js';
 import { loadSettings, saveSettings } from './storage.js';
 
-const { computed, createApp, onMounted, reactive, ref, shallowRef, watch } = globalThis.Vue;
+const { computed, createApp, nextTick, onMounted, reactive, ref, shallowRef, watch } = globalThis.Vue;
 const RESTORE_AFTER_REFRESH = 'niusha:restore-after-refresh';
 
 function knownLanguage(language) {
@@ -26,13 +26,15 @@ createApp({
     const settings = loadSettings();
     const locale = ref(settings.locale === 'en' ? 'en' : 'fa');
     const theme = ref(['light', 'dark'].includes(settings.theme) ? settings.theme : 'system');
-    const mode = ref(['browser', 'gemini', 'shenava'].includes(settings.mode) ? settings.mode : 'shenava');
+    const speechModes = ['shenava', 'browser', 'gemini'];
+    const mode = ref(speechModes.includes(settings.mode) ? settings.mode : 'shenava');
+    let onboardingComplete = settings.onboardingComplete ?? speechModes.includes(settings.mode);
     const spoken = ref(mode.value === 'shenava' ? DEFAULT_LANGUAGE :
       mode.value === 'gemini' && settings.spoken === 'auto' ? 'auto' : knownLanguage(settings.spoken));
     const replyLanguage = ref(knownLanguage(settings.replyLanguage));
     const simplifyEnabled = ref(settings.simplifyEnabled === true);
     const correctEnabled = ref(settings.correctEnabled === true);
-    const keyboardVisible = ref(settings.keyboardVisible !== false);
+    const keyboardVisible = ref(settings.keyboardVisible === true);
     const faceToFace = ref(settings.faceToFace === true);
     const captionSizes = ['normal', 'large', 'xlarge'];
     const captionSize = ref(captionSizes.includes(settings.captionSize) ? settings.captionSize : 'normal');
@@ -51,6 +53,8 @@ createApp({
     const editor = ref(null);
     const transcriptLog = ref(null);
     const settingsDialog = ref(null);
+    const welcomeDialog = ref(null);
+    const offlineSetupDialog = ref(null);
     const installDialog = ref(null);
     const appInstalled = ref(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
     const refreshStatus = ref('');
@@ -176,13 +180,28 @@ createApp({
         saveSettings({
           locale: locale.value, theme: theme.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
           replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, faceToFace: faceToFace.value, captionSize: captionSize.value,
-          voices: { ...voiceChoices },
+          voices: { ...voiceChoices }, onboardingComplete,
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
         });
         settingsError.value = '';
       } catch {
         settingsError.value = 'settings_error';
       }
+    }
+
+    function startOnboardingDownload() {
+      welcomeDialog.value.close();
+      offlineSetupDialog.value.showModal();
+      if (offlineStatus.value !== 'offlineReady') prepareOfflineModels();
+    }
+
+    async function finishOnboarding() {
+      onboardingComplete = true;
+      savePreferences();
+      if (welcomeDialog.value.open) welcomeDialog.value.close();
+      if (offlineSetupDialog.value.open) offlineSetupDialog.value.close();
+      await nextTick();
+      document.querySelector('[data-onboarding-focus]')?.focus({ preventScroll: true });
     }
 
     function chooseMode(next) {
@@ -230,7 +249,7 @@ createApp({
     function applyTheme() {
       const dark = theme.value === 'dark' || (theme.value === 'system' && systemDark.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0a1320' : '#101e31');
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1c1523' : '#fbf8f4');
     }
     systemDark.addEventListener('change', applyTheme);
     watch(theme, applyTheme, { immediate: true });
@@ -254,12 +273,17 @@ createApp({
       alternativeKeys.value = false;
       updateVoice();
     });
+    watch(offlineStatus, async value => {
+      if (value !== 'offlineReady' || document.activeElement?.id !== 'setup-title') return;
+      await nextTick();
+      document.querySelector('[data-onboarding-focus]')?.focus({ preventScroll: true });
+    });
     watch(replyMode, stopLiveSpeech, { flush: 'sync' });
     watch([locale, theme, mode, spoken, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
     watch(voiceChoices, savePreferences, { deep: true });
 
     onMounted(async () => {
-      checkOfflineModels();
+      const modelsChecked = checkOfflineModels();
       addEventListener('online', () => {
         if (updatingOfflineModel.value && offlineStatus.value === 'offline_download_error') prepareOfflineModels();
       });
@@ -281,14 +305,22 @@ createApp({
         cancelSimplification();
         if (!event.persisted) stopAutosave();
       });
-      await loadKeyState();
+      const keyState = loadKeyState();
+      if (!afterRefresh && !onboardingComplete && !recoveryDialog.value.open) {
+        await modelsChecked;
+        if (offlineStatus.value !== 'offlineReady' && !document.querySelector('dialog[open]')) {
+          welcomeDialog.value.showModal();
+        }
+      }
+      await keyState;
     });
 
     return {
-      t, locale, theme, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
+      t, locale, theme, mode, speechModes, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
       faceToFace, faceText,
       captionSizes, captionSize, newTurnsBelow, transcriptScrolled, showNewestTurns, voiceOptions, selectedVoice,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, draft, editor, transcriptLog, settingsDialog,
+      welcomeDialog, offlineSetupDialog, startOnboardingDownload, finishOnboarding,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, listeningNotice, interim, detected, voiceStatus,
       installDialog, appInstalled, refreshStatus, installApp, fullRefresh,
       offlineStatus, offlineStatusLabel, updatingOfflineModel, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
