@@ -20,13 +20,17 @@ export function downloadFile(blob, name) {
 }
 
 // beforeRestore stops listening and live speech before a recovery copy replaces the conversation.
-export function useConversation({ t, captionLog, saveDialog, recoveryDialog, beforeRestore }) {
+export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, beforeRestore }) {
   const turns = ref([]);
-  const captions = computed(() => turns.value.filter(turn => turn.side === 'caption'));
+  const newTurnsBelow = ref(false);
   const draft = ref('');
   const recoveryStatus = ref('recoveryIdle');
   const saveStatus = ref('');
   const fileName = ref('');
+  const exportScope = ref('all');
+  const exportTurns = computed(() => exportScope.value === 'all'
+    ? turns.value : turns.value.filter(turn => turn.side === exportScope.value));
+  const canExport = computed(() => exportTurns.value.length > 0);
   const saving = ref(false);
   const canPickFile = typeof globalThis.showSaveFilePicker === 'function';
   const recoveryOptions = ref([]);
@@ -41,6 +45,28 @@ export function useConversation({ t, captionLog, saveDialog, recoveryDialog, bef
   let recoveryDirty = false;
   let autosaveTimer;
 
+  function transcriptScrolled() {
+    const log = transcriptLog.value;
+    if (log && log.scrollHeight - log.scrollTop - log.clientHeight <= 100) newTurnsBelow.value = false;
+  }
+
+  function showNewestTurns() {
+    const log = transcriptLog.value;
+    newTurnsBelow.value = false;
+    if (log) log.scrollTop = log.scrollHeight;
+  }
+
+  function scrollTranscript() {
+    const log = transcriptLog.value;
+    if (!log) return;
+    // Keep the reader's place when they scrolled back.
+    if (log.scrollHeight - log.scrollTop - log.clientHeight > 100) {
+      newTurnsBelow.value = true;
+      return;
+    }
+    nextTick(showNewestTurns);
+  }
+
   function addTurn(side, text, id = nextTurn++) {
     if (!text.trim()) return;
     const turn = { id, side, text: text.trim() };
@@ -48,6 +74,7 @@ export function useConversation({ t, captionLog, saveDialog, recoveryDialog, bef
     if (index === -1) turns.value.push(turn);
     else turns.value.splice(index, 0, turn);
     recoveryDirty = true;
+    scrollTranscript();
   }
 
   // Reserve a turn id now so a reply keeps its place when it is added after playback.
@@ -96,10 +123,7 @@ export function useConversation({ t, captionLog, saveDialog, recoveryDialog, bef
       recoveryDirty = true;
       if (autoSave()) recoveryStatus.value = 'restored';
     }
-    nextTick(() => {
-      const log = captionLog.value;
-      if (log) log.scrollTop = log.scrollHeight;
-    });
+    nextTick(showNewestTurns);
   }
 
   function offerRecovery(afterRefresh) {
@@ -131,15 +155,16 @@ export function useConversation({ t, captionLog, saveDialog, recoveryDialog, bef
 
   function openSave() {
     fileName.value = t('defaultFile');
+    exportScope.value = 'all';
     saveStatus.value = '';
     saveDialog.value.showModal();
   }
 
   async function exportConversation() {
-    if (saving.value) return;
+    if (saving.value || !canExport.value) return;
     const name = fileName.value.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/gu, '_').replace(/\.txt$/iu, '').trim();
     if (!name) return;
-    const content = turns.value.map(turn => `${t(turn.side === 'caption' ? 'otherSide' : 'reply')}: ${turn.text}`).join('\n\n');
+    const content = exportTurns.value.map(turn => `${t(turn.side === 'caption' ? 'otherSide' : 'reply')}: ${turn.text}`).join('\n\n');
     const blob = new Blob([content + '\n'], { type: 'text/plain;charset=utf-8' });
     saving.value = true;
     try {
@@ -171,7 +196,8 @@ export function useConversation({ t, captionLog, saveDialog, recoveryDialog, bef
   }
 
   return {
-    turns, captions, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, saving, canPickFile,
+    turns, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
+    newTurnsBelow, scrollTranscript, transcriptScrolled, showNewestTurns,
     addTurn, reserveTurn, markChanged, autoSave, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
     openSave, exportConversation,
   };

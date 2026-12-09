@@ -49,7 +49,7 @@ createApp({
     const languages = Object.keys(LANGUAGES);
     const spokenLanguages = computed(() => mode.value === 'shenava' ? [DEFAULT_LANGUAGE] : languages);
     const editor = ref(null);
-    const captionLog = ref(null);
+    const transcriptLog = ref(null);
     const settingsDialog = ref(null);
     const installDialog = ref(null);
     const appInstalled = ref(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
@@ -104,20 +104,22 @@ createApp({
       },
     });
     const {
-      turns, captions, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, saving, canPickFile,
+      turns, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
+      newTurnsBelow, scrollTranscript, transcriptScrolled, showNewestTurns,
       addTurn, reserveTurn, markChanged, autoSave, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
       openSave, exportConversation,
     } = useConversation({
-      t, captionLog, saveDialog, recoveryDialog,
+      t, transcriptLog, saveDialog, recoveryDialog,
       beforeRestore() {
         stopListening();
         stopLiveSpeech();
       },
     });
     const {
-      newCaptionsBelow, listening, listeningError, listeningNotice, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
-      captionsScrolled, showNewestCaptions, stopListening, exportBrowserLog, toggleListening,
-    } = useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode });
+      listening, listeningError, listeningNotice, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
+      stopListening, exportBrowserLog, toggleListening,
+    } = useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode });
+    watch(interim, text => { if (text) scrollTranscript(); });
     const {
       voiceStatus, speechError, liveSpeech, manualPending, speakingText,
       readNow, stopLiveSpeech, toggleSpeech, changeDraft, input, compositionStart, compositionEnd,
@@ -265,15 +267,16 @@ createApp({
     return {
       t, locale, theme, mode, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
       faceToFace, faceText,
-      captionSizes, captionSize, newCaptionsBelow, captionsScrolled, showNewestCaptions, voiceOptions, selectedVoice,
-      keyboardRows, languages, spokenLanguages, languageLabel, turns, captions, draft, editor, captionLog, settingsDialog,
+      captionSizes, captionSize, newTurnsBelow, transcriptScrolled, showNewestTurns, voiceOptions, selectedVoice,
+      keyboardRows, languages, spokenLanguages, languageLabel, turns, draft, editor, transcriptLog, settingsDialog,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, listeningNotice, interim, detected, voiceStatus,
       installDialog, appInstalled, refreshStatus, installApp, fullRefresh,
       offlineStatus, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
       speechError, browserReplyFallback, replyOfflineBlocked, browserRecognitionAvailable: Boolean(Recognition),
       androidSpeech: browserRecognitionProfile().os === 'android', liveSpeech,
       hasBrowserLog, browserLogStatus, includeBrowserLogText, exportBrowserLog,
-      manualPending, settingsError, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, saving, canPickFile, keyInput, keySaved,
+      manualPending, settingsError, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope,
+      saving, canPickFile, canExport, keyInput, keySaved,
       keyBusy, keyStatus, simplify, correct, simplifiedCaptions, toggleListening, chooseMode, enableGemini,
       readNow, toggleSpeech, input, compositionEnd, compositionStart,
       pressKey, cancelSimplification, cancelCorrection, simplifyCaption, correctReply, applySuggestion,

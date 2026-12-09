@@ -127,7 +127,7 @@ test('independent tabs recover their own drafts and can select an older copy', a
   });
   const { useConversation } = await import('../docs/conversation.js');
   const dialog = ref({ showModal() {}, close() {} });
-  const tab = () => useConversation({ captionLog: ref(null), recoveryDialog: dialog, beforeRestore() {} });
+  const tab = () => useConversation({ transcriptLog: ref(null), recoveryDialog: dialog, beforeRestore() {} });
   const first = tab();
   const second = tab();
   first.offerRecovery(false);
@@ -151,6 +151,57 @@ test('independent tabs recover their own drafts and can select an older copy', a
   assert.equal(restored.draft.value, 'First draft');
   assert.equal(restored.turns.value[0].text, 'First tab');
   assert.deepEqual(listRecoveries().map(copy => copy.draft).sort(), ['Edited first draft', 'First draft', 'Second draft']);
+});
+
+test('one ordered conversation can be exported together or by speaker', async t => {
+  const ref = value => ({ value });
+  globalThis.Vue = { ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };
+  const files = [];
+  globalThis.showSaveFilePicker = async ({ suggestedName }) => ({
+    createWritable: async () => ({
+      async write(blob) { files.push([suggestedName, await blob.text()]); },
+      async close() {},
+    }),
+  });
+  t.after(() => {
+    delete globalThis.Vue;
+    delete globalThis.showSaveFilePicker;
+  });
+  const { useConversation } = await import('../docs/conversation.js');
+  const log = { scrollHeight: 420, scrollTop: 0, clientHeight: 200 };
+  const conversation = useConversation({
+    transcriptLog: ref(log), saveDialog: ref({ showModal() {}, close() {} }),
+    t: key => ({ defaultFile: 'Conversation', otherSide: 'Other person', reply: 'Your reply' })[key],
+  });
+  conversation.addTurn('caption', 'Did you get my message?');
+  const replyId = conversation.reserveTurn();
+  conversation.addTurn('caption', 'I sent it yesterday.');
+  conversation.addTurn('reply', 'Yes, I got it.', replyId);
+  conversation.draft.value = 'An unfinished reply';
+  assert.equal(conversation.newTurnsBelow.value, true);
+  conversation.showNewestTurns();
+  assert.equal(log.scrollTop, log.scrollHeight);
+  assert.deepEqual(conversation.turns.value.map(turn => turn.side), ['caption', 'reply', 'caption']);
+
+  conversation.openSave();
+  assert.equal(conversation.exportScope.value, 'all');
+  await conversation.exportConversation();
+  conversation.openSave();
+  conversation.exportScope.value = 'caption';
+  conversation.fileName.value = 'Captions';
+  await conversation.exportConversation();
+  conversation.openSave();
+  conversation.exportScope.value = 'reply';
+  conversation.fileName.value = 'Replies';
+  await conversation.exportConversation();
+
+  assert.deepEqual(files, [
+    ['Conversation.txt', 'Other person: Did you get my message?\n\nYour reply: Yes, I got it.\n\nOther person: I sent it yesterday.\n'],
+    ['Captions.txt', 'Other person: Did you get my message?\n\nOther person: I sent it yesterday.\n'],
+    ['Replies.txt', 'Your reply: Yes, I got it.\n'],
+  ]);
+  assert.equal(conversation.turns.value.length, 3);
+  assert.equal(conversation.draft.value, 'An unfinished reply');
 });
 
 const env = { PAGES_ORIGIN: 'https://example.github.io' };

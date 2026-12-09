@@ -112,7 +112,7 @@
       <div class="conversation">
         <section class="panel caption-panel" :class="{ listening: listening === 'listening' }" aria-labelledby="caption-title">
           <header class="panel-heading">
-            <h2 id="caption-title">{{ t('captions') }}</h2>
+            <h2 id="caption-title">{{ t('transcript') }}</h2>
             <div class="size-picker" role="group" :aria-label="t('textSize')">
               <button v-for="size in captionSizes" :key="size" type="button" :class="'size-' + size"
                 :aria-pressed="captionSize === size" :aria-label="t({ normal: 'sizeNormal', large: 'sizeLarge', xlarge: 'sizeXLarge' }[size])"
@@ -144,37 +144,39 @@
             {{ t(listeningError || 'recognition_missing') }}
           </p>
           <div class="caption-area">
-          <div class="caption-log" :class="'size-' + captionSize" ref="captionLog" role="log" tabindex="0"
-            :aria-label="t('transcript')" @scroll.passive="captionsScrolled">
-            <div v-if="!captions.length && !interim" class="empty">
-              <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-              <strong>{{ t(listening === 'listening' ? 'emptyListening' : 'emptyCaptions') }}</strong>
-              <p v-if="listening === 'micOff'">{{ t('emptyHelp') }}</p>
+            <div class="caption-log" :class="'size-' + captionSize" ref="transcriptLog" role="log" tabindex="0"
+              :aria-label="t('transcript')" @scroll.passive="transcriptScrolled">
+              <div v-if="!turns.length && !interim" class="empty">
+                <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <strong>{{ t(listening === 'listening' ? 'emptyListening' : 'emptyConversation') }}</strong>
+                <p v-if="listening === 'micOff'">{{ t('emptyHelp') }}</p>
+              </div>
+              <article v-for="turn in turns" :key="turn.id" class="caption-entry" :class="{ 'is-reply': turn.side === 'reply' }">
+                <p class="turn-speaker">{{ t(turn.side === 'caption' ? 'otherSide' : 'reply') }}</p>
+                <p class="caption-text" dir="auto">{{ turn.text }}</p>
+                <template v-if="turn.side === 'caption' && simplifyEnabled">
+                  <div class="entry-actions">
+                    <template v-if="simplify.pending && simplify.id === turn.id">
+                      <button type="button" class="button compact" @click="cancelSimplification">{{ t('stopSimplify') }}</button>
+                      <span role="status">{{ t('simplifying') }}</span>
+                    </template>
+                    <button v-else type="button" class="button compact" @click="simplifyCaption(turn)">{{ t('simplify') }}</button>
+                  </div>
+                  <p v-if="simplify.id === turn.id && simplify.error" class="notice error" role="alert">{{ t(simplify.error) }}</p>
+                  <div v-if="simplifiedCaptions.has(turn.id)" class="rewrite" role="status">
+                    <strong>{{ t('simplified') }}</strong><p dir="auto">{{ simplifiedCaptions.get(turn.id) }}</p>
+                  </div>
+                </template>
+              </article>
+              <div v-if="interim" class="interim">
+                <p class="turn-speaker">{{ t('otherSide') }}</p>
+                <p v-if="listening === 'micOff'" class="quiet">{{ t('incompleteCaption') }}</p>
+                <p class="caption-text" dir="auto">{{ interim }}</p>
+              </div>
             </div>
-            <article v-for="turn in captions" :key="turn.id" class="caption-entry">
-              <p class="caption-text" dir="auto">{{ turn.text }}</p>
-              <template v-if="simplifyEnabled">
-                <div class="entry-actions">
-                  <template v-if="simplify.pending && simplify.id === turn.id">
-                    <button type="button" class="button compact" @click="cancelSimplification">{{ t('stopSimplify') }}</button>
-                    <span role="status">{{ t('simplifying') }}</span>
-                  </template>
-                  <button v-else type="button" class="button compact" @click="simplifyCaption(turn)">{{ t('simplify') }}</button>
-                </div>
-                <p v-if="simplify.id === turn.id && simplify.error" class="notice error" role="alert">{{ t(simplify.error) }}</p>
-                <div v-if="simplifiedCaptions.has(turn.id)" class="rewrite" role="status">
-                  <strong>{{ t('simplified') }}</strong><p dir="auto">{{ simplifiedCaptions.get(turn.id) }}</p>
-                </div>
-              </template>
-            </article>
-            <div v-if="interim">
-              <p v-if="listening === 'micOff'" class="quiet">{{ t('incompleteCaption') }}</p>
-              <p class="caption-text interim" dir="auto">{{ interim }}</p>
-            </div>
-          </div>
-          <button v-if="newCaptionsBelow" type="button" class="button compact new-captions" @click="showNewestCaptions">
-            {{ t('newCaptions') }} <span aria-hidden="true">↓</span>
-          </button>
+            <button v-if="newTurnsBelow" type="button" class="button compact new-captions" @click="showNewestTurns">
+              {{ t('newTurns') }} <span aria-hidden="true">↓</span>
+            </button>
           </div>
           <details v-if="mode === 'browser'" class="browser-diagnostics">
             <summary>{{ t('browserDiagnostics') }}</summary>
@@ -348,10 +350,17 @@
         <label class="field"><span>{{ t('nameFile') }}</span>
           <input type="text" v-model="fileName" dir="auto" maxlength="100" required autofocus>
         </label>
+        <label class="field"><span>{{ t('exportScope') }}</span>
+          <select v-model="exportScope" :disabled="saving">
+            <option value="all">{{ t('exportBoth') }}</option>
+            <option value="caption" :disabled="!turns.some(turn => turn.side === 'caption')">{{ t('exportCaptions') }}</option>
+            <option value="reply" :disabled="!turns.some(turn => turn.side === 'reply')">{{ t('exportReplies') }}</option>
+          </select>
+        </label>
         <p class="quiet">{{ t(canPickFile ? 'chooseHint' : 'downloadHint') }}</p>
         <p v-if="saveStatus === 'save_error'" class="notice error" role="alert">{{ t(saveStatus) }}</p>
         <div class="dialog-actions">
-          <button class="button primary" type="submit" :disabled="saving || !fileName.trim()">{{ t(canPickFile ? 'chooseFile' : 'download') }}</button>
+          <button class="button primary" type="submit" :disabled="saving || !fileName.trim() || !canExport">{{ t(canPickFile ? 'chooseFile' : 'download') }}</button>
           <button class="button plain" type="button" :disabled="saving" @click="saveDialog.close()">{{ t('cancel') }}</button>
         </div>
       </form>

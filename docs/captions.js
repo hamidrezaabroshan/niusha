@@ -1,15 +1,13 @@
-// Live captions: starts and stops listening in the selected mode, keeps the caption log
-// scrolled, and records browser speech diagnostics.
+// Live captions: starts and stops listening in the selected mode and records browser speech diagnostics.
 import { browserCaptions } from './browser-speech.js';
 import { downloadFile } from './conversation.js';
 import { geminiCaptions } from './gemini-live.js';
 import { shenavaCaptions } from './shenava.js';
 
-const { nextTick, ref, watch } = globalThis.Vue;
+const { ref, watch } = globalThis.Vue;
 const BROWSER_LOG_LIMIT = 1000;
 
-export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode }) {
-  const newCaptionsBelow = ref(false);
+export function useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode }) {
   const listening = ref('micOff');
   const listeningError = ref('');
   const listeningNotice = ref('');
@@ -21,28 +19,6 @@ export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBl
   const detected = ref('');
   let listeningSession;
   let finishCaptions;
-
-  function scrollCaptions() {
-    const log = captionLog.value;
-    if (!log) return;
-    // Keep the reader's place when they scrolled back, and offer a way to jump to the newest text.
-    if (log.scrollHeight - log.scrollTop - log.clientHeight > 100) {
-      newCaptionsBelow.value = true;
-      return;
-    }
-    nextTick(() => { log.scrollTop = log.scrollHeight; });
-  }
-
-  function captionsScrolled() {
-    const log = captionLog.value;
-    if (log && log.scrollHeight - log.scrollTop - log.clientHeight <= 100) newCaptionsBelow.value = false;
-  }
-
-  function showNewestCaptions() {
-    const log = captionLog.value;
-    newCaptionsBelow.value = false;
-    if (log) log.scrollTop = log.scrollHeight;
-  }
 
   function stopListening() {
     const session = listeningSession;
@@ -113,8 +89,8 @@ export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBl
       ready: current(() => { listening.value = 'listening'; }),
       connecting: current(status => { listening.value = status ?? 'connecting'; }),
       notice: current(value => { listeningNotice.value = value; }),
-      interim: current(text => { scrollCaptions(); interim.value = text; }),
-      final: current((text, id) => { scrollCaptions(); addTurn('caption', text, id); }),
+      interim: current(text => { interim.value = text; }),
+      final: current((text, id) => addTurn('caption', text, id)),
       reserveFinal: current(reserveTurn),
       detected: current(language => { detected.value = language; }),
       error: current((code, partial = '') => {
@@ -157,7 +133,7 @@ export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBl
   }, { flush: 'sync' });
 
   return {
-    newCaptionsBelow, listening, listeningError, listeningNotice, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
-    captionsScrolled, showNewestCaptions, stopListening, exportBrowserLog, toggleListening,
+    listening, listeningError, listeningNotice, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
+    stopListening, exportBrowserLog, toggleListening,
   };
 }

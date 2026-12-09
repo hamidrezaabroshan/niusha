@@ -223,6 +223,9 @@ main.shell { padding-block: 26px 20px; }
 .wave i:nth-child(3), .wave i:nth-child(5) { height: 28px; }
 .wave i:nth-child(4) { height: 39px; }
 .caption-entry { padding: 11px 13px; margin-block-end: 8px; border: 1px solid var(--entry-border); background: var(--entry-bg); border-radius: 11px; }
+.turn-speaker { color: var(--blue); font-size: .83rem; font-weight: 750; margin-block-end: 2px; }
+.caption-entry.is-reply { background: var(--violet-soft); margin-inline-start: clamp(8px, 3vw, 24px); }
+.caption-entry.is-reply .turn-speaker { color: var(--violet); }
 .caption-text { font-size: calc(var(--caption-scale, 1) * clamp(1.17rem, 2.3vw, 1.52rem)); font-weight: 610; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .interim { padding: 8px 12px; color: var(--muted); }
 .entry-actions, .reply-actions, .dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -332,6 +335,7 @@ body { background: linear-gradient(160deg, var(--page-1), var(--page-2) 48%, var
 .caption-log { block-size: clamp(220px, 100dvh - 540px, 540px); }
 .caption-entry:not(:last-of-type) .caption-text { color: var(--caption-old); }
 .caption-entry:last-of-type { border-color: var(--caption-new-border); box-shadow: 0 2px 8px #1d58b514; border-inline-start: 4px solid var(--blue); }
+.caption-entry.is-reply:last-of-type { border-inline-start-color: var(--violet); }
 .new-captions { position: absolute; inset-block-end: 12px; inset-inline-start: 50%; transform: translateX(-50%); background: var(--blue-fill); color: var(--on-fill); border-color: var(--blue-fill); box-shadow: 0 4px 14px #0b192b40; border-radius: 999px; }
 [dir="rtl"] .new-captions { transform: translateX(50%); }
 .button.new-captions:not(:disabled):hover { background: var(--blue-fill-hover); }

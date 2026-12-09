@@ -71,7 +71,7 @@ test('Gemini keeps an incomplete caption on disconnect and flushes audio before 
   const { useCaptions } = await import('../docs/captions.js');
   const finals = [];
   const session = useCaptions({
-    mode: ref('gemini'), spoken: ref('en-US'), captionLog: ref(null), offlineStatus: ref(''),
+    mode: ref('gemini'), spoken: ref('en-US'), offlineStatus: ref(''),
     offlineBlocked: ref(false), keySaved: ref(true), addTurn: (_side, text) => finals.push(text),
     reserveTurn: () => 1, errorCode: error => error.message,
   });
