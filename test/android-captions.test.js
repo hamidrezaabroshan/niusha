@@ -42,7 +42,7 @@ test('Android browser captions reconnect across silence, late finals and repeate
   try {
     const { browserCaptions } = await import('../docs/browser-speech.js?android');
 
-    await t.test('silence and empty sessions keep listening and show reconnecting', async () => {
+    await t.test('silence and empty sessions keep listening without showing a restart', async () => {
       for (const ending of ['no-speech', 'nomatch', 'empty final', 'no audio']) {
         const { state, finish } = open(browserCaptions);
         await finish;
@@ -55,7 +55,7 @@ test('Android browser captions reconnect across silence, late finals and repeate
           if (ending !== 'no audio') {
             t.mock.timers.tick(6000);
             engine.onaudioend();
-            assert.equal(state.statuses.at(-1), 'reconnecting');
+            assert.equal(state.statuses.at(-1), 'listening');
           } else {
             t.mock.timers.tick(6000);
           }
@@ -63,14 +63,28 @@ test('Android browser captions reconnect across silence, late finals and repeate
           if (ending === 'nomatch') engine.onnomatch();
           if (ending === 'empty final') engine.onresult({ resultIndex: 0, results: [final('  ')] });
           engine.onend();
-          assert.equal(state.statuses.at(-1), 'reconnecting');
           t.mock.timers.tick(0);
           assert.equal(attempts, first + round + 1, ending);
           engine.onstart();
-          assert.equal(state.statuses.at(-1), 'reconnecting');
+          t.mock.timers.tick(500);
           engine.onaudiostart();
+          // The routine restart after a pause is not shown as a reconnect.
           assert.equal(state.statuses.at(-1), 'listening');
+          assert.equal(state.statuses.includes('reconnecting'), false, ending);
         }
+        // A restart whose audio does not come back soon is shown.
+        engine.onend();
+        t.mock.timers.tick(0);
+        engine.onstart();
+        t.mock.timers.tick(1999);
+        assert.equal(state.statuses.at(-1), 'listening');
+        t.mock.timers.tick(1);
+        assert.equal(state.statuses.at(-1), 'reconnecting');
+        engine.onaudiostart();
+        assert.equal(state.statuses.at(-1), 'listening');
+        // Silence shows no notice. Sessions that heard only noise show one after several in a row.
+        if (ending === 'no-speech' || ending === 'no audio') assert.deepEqual(state.notices, [], ending);
+        else assert.equal(state.notices.length, 10 - 2, ending);
         assert.deepEqual(state.ended, []);
         assert.deepEqual(state.errors, []);
         assert.deepEqual(state.captions, []);
