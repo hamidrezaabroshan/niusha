@@ -51,7 +51,7 @@ test('browser captions retain interrupted speech and drain the final result on s
     assert.equal(interim, 'revised words');
     const previousEngine = engine;
     engine.onaudioend();
-    assert.equal(status, 'reconnecting');
+    assert.equal(status, 'listening');
     engine.onerror({ error: 'no-speech' });
     engine.onend();
     previousEngine.onerror({ error: 'not-allowed' });

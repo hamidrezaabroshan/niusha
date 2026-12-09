@@ -9,19 +9,68 @@ const CAPTION_RESPONSE_TIMEOUT_MS = 12_000;
 const QUICK_END_MS = 1000;
 const QUICK_END_LIMIT = 6;
 const RECONNECT_DELAY_MAX_MS = 4000;
+// Recognizers end after every pause, most often on phones. A replacement normally hears
+// audio again within a second, so only say "reconnecting" when it takes longer than this.
+const RECONNECT_STATUS_DELAY_MS = 2000;
+// Phones report background noise as speech. Only suggest that captions are missing after
+// several sessions in a row heard speech and produced no words.
+const EMPTY_SPEECH_NOTICE_AFTER = 3;
+
+const agent = () => globalThis.navigator?.userAgent ?? '';
+const brands = () => globalThis.navigator?.userAgentData?.brands?.map(({ brand }) => brand) ?? [];
+
 export function isAndroid() {
   return globalThis.navigator?.userAgentData?.platform === 'Android'
-    || /Android/i.test(globalThis.navigator?.userAgent ?? '');
+    || /Android/i.test(agent())
+    // Android Chrome's "Desktop site" mode reports a Linux desktop but keeps the touch screen.
+    || (/X11; Linux/.test(agent()) && !/CrOS/.test(agent()) && globalThis.navigator?.maxTouchPoints > 0);
 }
 
-// Use one utterance per recognizer on phones, where continuous recognition can stall.
-const phoneBrowser = () => /iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent ?? '')
-  || globalThis.navigator?.userAgentData?.mobile === true;
+// Every browser on iPhone and iPad uses WebKit's recognizer. iPadOS reports a Mac.
+function isIos() {
+  return /iPhone|iPad|iPod/i.test(agent())
+    || (/Macintosh/.test(agent()) && globalThis.navigator?.maxTouchPoints > 1);
+}
 
-function chromeSupportsAudioTrack() {
+// Desktop Safari: same engine as iOS.
+function isSafari() {
+  return /^Apple/.test(globalThis.navigator?.vendor ?? '') && !/Chrome|Chromium|Edg\//.test(agent());
+}
+
+// Chromium browsers without Google's speech service report a network error at once.
+function lacksSpeechService() {
+  return Boolean(globalThis.navigator?.brave) || /OPR\/|Vivaldi/.test(agent())
+    || brands().some(brand => brand === 'Brave' || brand === 'Opera');
+}
+
+// How Web Speech recognition behaves in this browser.
+//   continuous: desktop Chrome and Edge keep one recognizer across pauses. Android, iOS and
+//     Safari end a session after each utterance, and their continuous mode repeats or never
+//     finalizes results, so they use one utterance per recognizer instead.
+//   audioTrack: Chrome 135+ on desktop accepts our own microphone track. Android's system
+//     recognizer opens the microphone itself.
+//   retryNetwork: desktop browsers and Safari can recover from a brief network error.
+//     Android's recognizer and browsers without a speech service cannot.
+export function speechPlatform() {
+  const android = isAndroid();
+  const ios = !android && isIos();
+  const safari = !android && !ios && isSafari();
+  const mobile = globalThis.navigator?.userAgentData?.mobile === true;
+  const name = android ? 'android' : ios ? 'ios' : safari ? 'safari' : 'desktop';
+  const noService = lacksSpeechService();
   const chrome = globalThis.navigator?.userAgentData?.brands?.find(({ brand }) => brand === 'Google Chrome');
-  return Number.parseInt(chrome?.version, 10) >= 135 && Boolean(navigator.mediaDevices?.getUserMedia);
+  const continuous = name === 'desktop' && !mobile;
+  return {
+    name,
+    continuous,
+    audioTrack: continuous && !noService && Number.parseInt(chrome?.version, 10) >= 135
+      && Boolean(globalThis.navigator?.mediaDevices?.getUserMedia),
+    retryNetwork: name !== 'android' && !noService,
+    noService,
+  };
 }
+
+const documentHidden = () => globalThis.document?.visibilityState === 'hidden';
 
 export async function browserCaptions(language, callbacks, signal) {
   const debug = new URLSearchParams(globalThis.location?.search).get('debugSpeech') === '1';
@@ -54,14 +103,39 @@ export async function browserCaptions(language, callbacks, signal) {
   let quickEnds = 0;
   let everCaptured = false;
   let lastAudioEnd;
-  const android = isAndroid();
-  const continuous = !android && !phoneBrowser();
+  let statusTimer;
+  let emptySpeechEnds = 0;
+  let waitingForPage;
+  const platform = speechPlatform();
+  const { continuous } = platform;
+  // Phones take the microphone away from a page in the background. Desktop browsers keep
+  // captioning in a background tab.
+  const pageHidden = () => (platform.name === 'android' || platform.name === 'ios') && documentHidden();
   let microphone;
   function releaseMicrophone() {
     for (const track of microphone?.getTracks() ?? []) track.stop();
     microphone = undefined;
   }
-  if (continuous && chromeSupportsAudioTrack()) {
+  // Keep "listening" through the routine restart after a pause, and say "reconnecting"
+  // only when audio does not come back soon.
+  function reconnecting() {
+    if (!everCaptured) return callbacks.connecting();
+    if (statusTimer !== undefined) return;
+    statusTimer = setTimeout(() => {
+      log?.('reconnect is slow');
+      if (!signal.aborted && !finishing) callbacks.connecting('reconnecting');
+    }, RECONNECT_STATUS_DELAY_MS);
+  }
+  function clearStatusTimer() {
+    clearTimeout(statusTimer);
+    statusTimer = undefined;
+  }
+  function stopWaitingForPage() {
+    if (!waitingForPage) return;
+    globalThis.document?.removeEventListener('visibilitychange', waitingForPage);
+    waitingForPage = undefined;
+  }
+  if (platform.audioTrack) {
     // Chrome can detect speech with its default input and still return empty results.
     microphone = await openMicrophone(signal);
     if (signal.aborted) {
@@ -72,6 +146,8 @@ export async function browserCaptions(language, callbacks, signal) {
 
   log?.('session opened', {
     language,
+    platform: platform.name,
+    noService: platform.noService || undefined,
     api: Recognition === globalThis.SpeechRecognition ? 'SpeechRecognition' : 'webkitSpeechRecognition',
     continuous,
     input: microphone ? 'microphone-track' : 'browser-microphone',
@@ -98,6 +174,8 @@ export async function browserCaptions(language, callbacks, signal) {
     clearTimeout(endTimer);
     clearTimeout(captureStartTimer);
     clearTimeout(captionTimer);
+    clearStatusTimer();
+    stopWaitingForPage();
     releaseMicrophone();
     flush();
     if (active) recognition.abort();
@@ -138,9 +216,16 @@ export async function browserCaptions(language, callbacks, signal) {
     engine.onstart = () => {
       log?.('start');
       if (signal.aborted || finishing || captureStarted) return;
-      callbacks.connecting(everCaptured ? 'reconnecting' : undefined);
+      reconnecting();
       // Start the watchdog after recognition starts so permission prompts can stay open.
       captureStartTimer = setTimeout(() => {
+        if (pageHidden()) {
+          log?.('recycling recognizer', { reason: 'page hidden' });
+          retired = true;
+          engine.abort();
+          handleEnd();
+          return;
+        }
         log?.('audio start timed out');
         callbacks.error('recognition_failed');
       }, CAPTURE_START_TIMEOUT_MS);
@@ -153,13 +238,14 @@ export async function browserCaptions(language, callbacks, signal) {
       everCaptured = true;
       lastAudioEnd = undefined;
       clearTimeout(captureStartTimer);
+      clearStatusTimer();
       callbacks.ready();
     };
     engine.onaudioend = () => {
       log?.('audioend');
       lastAudioEnd = performance.now();
       if (signal.aborted || finishing) return;
-      callbacks.connecting('reconnecting');
+      reconnecting();
       awaitEnd();
     };
     engine.onspeechstart = () => {
@@ -173,9 +259,15 @@ export async function browserCaptions(language, callbacks, signal) {
         showNoCaption();
       }, CAPTION_RESPONSE_TIMEOUT_MS);
     };
+    // On phones a single-utterance session that ends with nothing is usually background
+    // noise. Count it at the end of the session instead of showing a notice at once.
+    const emptyResult = () => {
+      if (continuous) showNoCaption();
+      else heardSpeech = true;
+    };
     engine.onnomatch = () => {
       log?.('nomatch');
-      showNoCaption();
+      emptyResult();
     };
     recognition.onresult = ({ resultIndex, results }) => {
       if (!active || signal.aborted) return;
@@ -205,9 +297,10 @@ export async function browserCaptions(language, callbacks, signal) {
       if (pending || newFinals > emptyFinals) {
         clearTimeout(captionTimer);
         failures = 0;
+        emptySpeechEnds = 0;
         callbacks.notice?.('');
       } else if (emptyFinals) {
-        showNoCaption();
+        emptyResult();
       }
       log?.('result', {
         resultIndex,
@@ -222,8 +315,15 @@ export async function browserCaptions(language, callbacks, signal) {
       log?.('error', { code: error, finishing, closed: signal.aborted });
       if (signal.aborted || finishing) return;
       if (error === 'no-speech') return awaitEnd();
+      // Resume when the page returns to the foreground.
+      if (pageHidden() && error !== 'language-not-supported') return awaitEnd();
+      if (error === 'network' && platform.noService) {
+        log?.('session failed', { status: 'recognition_browser' });
+        callbacks.error('recognition_browser');
+        return;
+      }
       if (error === 'network' || error === 'aborted') {
-        if (android || failures >= 3) {
+        if (!platform.retryNetwork || failures >= 3) {
           callbacks.error(error === 'network' ? 'recognition_network' : 'recognition_failed');
           return;
         }
@@ -266,8 +366,23 @@ export async function browserCaptions(language, callbacks, signal) {
         return;
       }
       if (quickEnds) retryDelay = Math.max(retryDelay, Math.min(250 * 2 ** (quickEnds - 1), RECONNECT_DELAY_MAX_MS));
-      if (heardSpeech && noCaption && retryDelay === 0) showNoCaption();
-      callbacks.connecting('reconnecting');
+      emptySpeechEnds = heardSpeech && noCaption ? emptySpeechEnds + 1 : 0;
+      if (emptySpeechEnds >= EMPTY_SPEECH_NOTICE_AFTER && retryDelay === 0) showNoCaption();
+      if (pageHidden()) {
+        // Restarting in the background fails or is refused; wait until the page is shown.
+        retryDelay = 0;
+        quickEnds = 0;
+        callbacks.connecting('reconnecting');
+        log?.('restart waits for page');
+        waitingForPage = () => {
+          if (pageHidden()) return;
+          stopWaitingForPage();
+          start();
+        };
+        globalThis.document.addEventListener('visibilitychange', waitingForPage);
+        return;
+      }
+      reconnecting();
       log?.('restart scheduled', {
         delayMs: retryDelay,
         consecutiveFailures: failures,
@@ -337,6 +452,8 @@ export async function browserCaptions(language, callbacks, signal) {
     if (finishing || signal.aborted) return;
     finishing = true;
     log?.('stop requested', { active });
+    clearStatusTimer();
+    stopWaitingForPage();
     clearTimeout(timer);
     clearTimeout(captureStartTimer);
     clearTimeout(captionTimer);
