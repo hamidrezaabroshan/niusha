@@ -1,7 +1,8 @@
 import { DEFAULT_LANGUAGE, LANGUAGES } from './config.js';
 import { messages } from './i18n.js';
 import { downloadOfflineModels, hasOfflineModels, offlineAssetCount } from './offline-models.js';
-import { browserVoice, isAndroid, matchVoices, Recognition } from './browser-speech.js';
+import { matchVoices, Recognition } from './browser-speech.js';
+import { browserRecognitionProfile } from './browser-recognition-profile.js';
 import { useCaptions } from './captions.js';
 import { useConversation } from './conversation.js';
 import { useGeminiKey } from './gemini-key.js';
@@ -56,28 +57,30 @@ createApp({
     const geminiDialog = ref(null);
     const saveDialog = ref(null);
     const recoveryDialog = ref(null);
-    const browserVoiceAvailable = ref(false);
     const installedVoices = shallowRef([]);
+    const browserReplyFallback = computed(() => mode.value === 'browser'
+      && !matchVoices(installedVoices.value, replyLanguage.value).length);
+    const replyMode = computed(() => browserReplyFallback.value ? 'shenava' : mode.value);
     // Chosen voice for each speech mode and reply language, such as voices['browser:fa-IR'].
     const voiceChoices = reactive(settings.voices && typeof settings.voices === 'object' ? { ...settings.voices } : {});
     const voiceOptions = computed(() => {
-      if (mode.value === 'browser') {
+      if (replyMode.value === 'browser') {
         return matchVoices(installedVoices.value, replyLanguage.value).map(voice => ({
           value: voice.voiceURI, label: voice.localService ? voice.name : `${voice.name} (${t('onlineVoice')})`,
         }));
       }
-      if (mode.value === 'shenava') {
+      if (replyMode.value === 'shenava') {
         return (tinyAvaVoices[replyLanguage.value] ?? []).map(voice => ({ value: voice, label: t(`ava_${voice}`) }));
       }
       return [];
     });
     const selectedVoice = computed({
       get() {
-        const choice = voiceChoices[`${mode.value}:${replyLanguage.value}`];
+        const choice = voiceChoices[`${replyMode.value}:${replyLanguage.value}`];
         return voiceOptions.value.some(option => option.value === choice) ? choice : '';
       },
       set(value) {
-        const key = `${mode.value}:${replyLanguage.value}`;
+        const key = `${replyMode.value}:${replyLanguage.value}`;
         if (value) voiceChoices[key] = value;
         else delete voiceChoices[key];
       },
@@ -86,6 +89,7 @@ createApp({
     const offlineStatus = ref('offlineChecking');
     const downloadedAssets = ref(0);
     const offlineBlocked = computed(() => mode.value === 'shenava' && offlineStatus.value !== 'offlineReady');
+    const replyOfflineBlocked = computed(() => replyMode.value === 'shenava' && offlineStatus.value !== 'offlineReady');
     let lastManualLanguage = knownLanguage(settings.manualSpoken ?? settings.spoken);
 
     // The modules below call into each other only after setup, so later ones are reached through callbacks.
@@ -100,7 +104,7 @@ createApp({
       },
     });
     const {
-      turns, captions, draft, recoveryStatus, saveStatus, fileName, saving, canPickFile,
+      turns, captions, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, saving, canPickFile,
       addTurn, reserveTurn, markChanged, autoSave, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
       openSave, exportConversation,
     } = useConversation({
@@ -113,12 +117,12 @@ createApp({
     const {
       newCaptionsBelow, listening, listeningError, listeningNotice, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
       captionsScrolled, showNewestCaptions, stopListening, exportBrowserLog, toggleListening,
-    } = useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBlocked, keySaved, addTurn, errorCode });
+    } = useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode });
     const {
       voiceStatus, speechError, liveSpeech, manualPending, speakingText,
       readNow, stopLiveSpeech, toggleSpeech, changeDraft, input, compositionStart, compositionEnd,
     } = useReplySpeech({
-      mode, replyLanguage, selectedVoice, draft, offlineStatus, offlineBlocked, keySaved, errorCode,
+      mode: replyMode, replyLanguage, selectedVoice, draft, offlineStatus, offlineBlocked: replyOfflineBlocked, keySaved, errorCode,
       addTurn, reserveTurn, markChanged, onDraftChange: () => cancelCorrection(),
     });
     // The face-to-face panel shows the text being read aloud, or else the latest spoken reply.
@@ -144,7 +148,6 @@ createApp({
 
     function updateVoice() {
       installedVoices.value = globalThis.speechSynthesis?.getVoices() ?? [];
-      browserVoiceAvailable.value = Boolean(browserVoice(replyLanguage.value));
     }
 
     function savePreferences() {
@@ -230,6 +233,7 @@ createApp({
       alternativeKeys.value = false;
       updateVoice();
     });
+    watch(replyMode, stopLiveSpeech, { flush: 'sync' });
     watch([locale, theme, mode, spoken, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
     watch(voiceChoices, savePreferences, { deep: true });
 
@@ -266,9 +270,10 @@ createApp({
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, listeningNotice, interim, detected, voiceStatus,
       installDialog, appInstalled, refreshStatus, installApp, fullRefresh,
       offlineStatus, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
-      speechError, browserVoiceAvailable, browserRecognitionAvailable: Boolean(Recognition), androidSpeech: isAndroid(), liveSpeech,
+      speechError, browserReplyFallback, replyOfflineBlocked, browserRecognitionAvailable: Boolean(Recognition),
+      androidSpeech: browserRecognitionProfile().os === 'android', liveSpeech,
       hasBrowserLog, browserLogStatus, includeBrowserLogText, exportBrowserLog,
-      manualPending, settingsError, recoveryStatus, saveStatus, fileName, saving, canPickFile, keyInput, keySaved,
+      manualPending, settingsError, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, saving, canPickFile, keyInput, keySaved,
       keyBusy, keyStatus, simplify, correct, simplifiedCaptions, toggleListening, chooseMode, enableGemini,
       readNow, toggleSpeech, input, compositionEnd, compositionStart,
       pressKey, cancelSimplification, cancelCorrection, simplifyCaption, correctReply, applySuggestion,

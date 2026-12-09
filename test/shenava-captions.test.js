@@ -26,7 +26,14 @@ test('Rizeh streams each chunk once and drains committed words on stop', async t
     createGain = () => ({ gain: {}, connect() {} });
   });
   replace(globalThis, 'AudioWorkletNode', class {
-    constructor() { this.port = port = {}; }
+    constructor() {
+      this.port = port = new EventTarget();
+      port.postMessage = request => {
+        assert.equal(request, 'flush');
+        port.onmessage({ data: new Uint8Array(new Int16Array(200).fill(751).buffer) });
+        port.dispatchEvent(new MessageEvent('message', { data: 'flushed' }));
+      };
+    }
     connect(node) { return node; }
   });
   replace(globalThis, 'Worker', class {
@@ -53,9 +60,12 @@ test('Rizeh streams each chunk once and drains committed words on stop', async t
   assert.ok(samples.every((chunk, i) => chunk.length === 1600 && chunk[0] * 32768 === 501 + i));
   worker.onmessage({ data: { consumed: 1600, events: [{ type: 'partial', open: [{ text: 'one' }], tail: [{ text: 'two' }] }] } });
   assert.equal(partial, 'one two');
-  finish();
+  await finish();
   assert.equal(port.onmessage, null);
   assert.equal(finishRequested, true);
+  assert.equal(samples.length, 251);
+  assert.equal(samples.at(-1).length, 200);
+  assert.equal(samples.at(-1)[0] * 32768, 751);
   worker.onmessage({ data: { ended: true, events: [{ type: 'commit', words: [{ text: 'one' }, { text: 'two' }, { text: '.', join: true }] }] } });
   assert.deepEqual(finals, ['one two.']);
   assert.equal(partial, '');

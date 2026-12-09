@@ -1,6 +1,6 @@
 // Gemini Live captions: streams microphone audio to Gemini over a WebSocket.
 import { geminiRequest } from './gemini.js';
-import { openMicrophone } from './microphone.js';
+import { flushMicrophone, openMicrophone } from './microphone.js';
 
 const AudioEngine = globalThis.AudioContext ?? globalThis.webkitAudioContext;
 const LIVE_SOCKET = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
@@ -17,14 +17,11 @@ export async function geminiCaptions(language, callbacks, signal) {
   let finishing = false;
   let finishTimer;
   let pending = '';
+  let endingSoon = false;
   function releaseMicrophone() {
     stream?.getTracks().forEach(track => track.stop());
     if (worklet) worklet.port.onmessage = null;
     if (context.state !== 'closed') context.close().catch(() => {});
-    if (!audioEnded && socket?.readyState === WebSocket.OPEN) {
-      audioEnded = true;
-      socket.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
-    }
   }
   function stop() {
     clearTimeout(timeout);
@@ -41,6 +38,9 @@ export async function geminiCaptions(language, callbacks, signal) {
     callbacks.interim('');
     callbacks.ended();
   }
+  function fail(code = endingSoon ? 'gemini_reconnect' : 'gemini_unavailable') {
+    if (!signal.aborted) callbacks.error(code, pending);
+  }
   signal.addEventListener('abort', stop, { once: true });
   // Resume while the user's click still authorizes audio on browsers with autoplay restrictions.
   const resumed = context.resume();
@@ -50,7 +50,7 @@ export async function geminiCaptions(language, callbacks, signal) {
     stream = await openMicrophone(signal);
     signal.throwIfAborted();
     for (const track of stream.getAudioTracks()) {
-      track.addEventListener('ended', () => { if (!signal.aborted) callbacks.error('mic_missing'); });
+      track.addEventListener('ended', () => fail('mic_missing'));
     }
     await resumed;
     await context.audioWorklet.addModule(new URL('./pcm-worklet.js', import.meta.url));
@@ -67,18 +67,18 @@ export async function geminiCaptions(language, callbacks, signal) {
     url.searchParams.set('access_token', token);
     socket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
-    timeout = setTimeout(() => { if (!finishing) callbacks.error('gemini_unavailable'); }, 15_000);
+    timeout = setTimeout(() => { if (!finishing) fail(); }, 15_000);
     socket.onopen = () => socket.send(JSON.stringify({ setup }));
     socket.onmessage = event => {
       if (signal.aborted) return;
       try {
         const message = JSON.parse(typeof event.data === 'string' ? event.data : new TextDecoder().decode(event.data));
-        if (message.setupComplete) {
+        if (message.setupComplete && !streaming && !finishing) {
           clearTimeout(timeout);
           worklet.port.onmessage = ({ data }) => {
-            if (signal.aborted || socket.readyState !== WebSocket.OPEN) return;
+            if (signal.aborted || data === 'flushed' || socket.readyState !== WebSocket.OPEN) return;
             if (socket.bufferedAmount > 128_000) {
-              callbacks.error('gemini_unavailable');
+              fail();
               return;
             }
             const encoded = btoa(String.fromCharCode(...data));
@@ -87,7 +87,11 @@ export async function geminiCaptions(language, callbacks, signal) {
           source.connect(worklet);
           worklet.connect(silence);
           streaming = true;
-          if (!finishing) callbacks.ready();
+          callbacks.ready();
+        }
+        if (message.goAway && !finishing) {
+          endingSoon = true;
+          callbacks.notice('gemini_ending');
         }
         const content = message.serverContent;
         if (!content) return;
@@ -105,16 +109,16 @@ export async function geminiCaptions(language, callbacks, signal) {
           pending = interim.text.trim();
           callbacks.interim(interim.text);
         }
-        if (finishing && typeof final?.text === 'string' && !pending) finished();
+        if (audioEnded && typeof final?.text === 'string' && !pending) finished();
       } catch {
         if (finishing) finished();
-        else callbacks.error('gemini_unavailable');
+        else fail();
       }
     };
     socket.onclose = socket.onerror = () => {
       if (signal.aborted) return;
       if (finishing) finished();
-      else callbacks.error('gemini_unavailable');
+      else fail();
     };
   } catch (error) {
     stop();
@@ -122,14 +126,19 @@ export async function geminiCaptions(language, callbacks, signal) {
   }
 
   // Stop capture, then give Gemini a moment to transcribe the audio it already received.
-  return () => {
+  return async () => {
     if (finishing || signal.aborted) return;
     finishing = true;
+    stream.getTracks().forEach(track => track.stop());
+    if (streaming) await flushMicrophone(worklet, signal);
+    if (signal.aborted) return;
     releaseMicrophone();
-    if (!streaming || !audioEnded) {
+    if (!streaming || socket.readyState !== WebSocket.OPEN) {
       finished();
       return;
     }
+    audioEnded = true;
+    socket.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
     finishTimer = setTimeout(finished, pending ? 3000 : 1000);
   };
 }

@@ -1,4 +1,5 @@
 const RECOVERY_KEY = 'niusha:conversation:v1';
+const RECOVERY_PREFIX = 'niusha:conversation:v2:';
 const SETTINGS_KEY = 'niusha:settings:v1';
 
 export function loadSettings() {
@@ -13,21 +14,43 @@ export function saveSettings(settings) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 }
 
-export function loadRecovery() {
-  const raw = localStorage.getItem(RECOVERY_KEY);
-  if (!raw) return null;
+function parseRecovery(raw) {
   const copy = JSON.parse(raw);
-  if (copy.version !== 1 || typeof copy.draft !== 'string' || !Array.isArray(copy.turns)
-      || !copy.turns.every(turn => ['caption', 'reply'].includes(turn.side)
+  if (!copy || ![1, 2].includes(copy.version) || typeof copy.draft !== 'string' || !Array.isArray(copy.turns)
+      || !copy.turns.every(turn => turn && ['caption', 'reply'].includes(turn.side)
         && typeof turn.text === 'string' && Number.isSafeInteger(turn.id))) {
     throw new Error('recovery_error');
   }
   return copy.turns.length || copy.draft ? copy : null;
 }
 
-export function saveRecovery(turns, draft) {
-  // One synchronous replacement preserves the previous value if quota is exceeded.
-  localStorage.setItem(RECOVERY_KEY, JSON.stringify({ version: 1, turns, draft }));
+export function saveRecovery(turns, draft, revision) {
+  const key = RECOVERY_PREFIX + revision;
+  localStorage.setItem(key, JSON.stringify({ version: 2, savedAt: Date.now(), turns, draft }));
+  return key;
+}
+
+export function listRecoveries() {
+  const copies = [];
+  let invalid = false;
+  for (const key of Object.keys(localStorage)) {
+    if (key !== RECOVERY_KEY && !key.startsWith(RECOVERY_PREFIX)) continue;
+    const raw = localStorage.getItem(key);
+    if (!raw) continue;
+    try {
+      const copy = parseRecovery(raw);
+      if (copy) copies.push({ ...copy, key, raw });
+    } catch {
+      invalid = true;
+    }
+  }
+  if (invalid && !copies.length) throw new Error('recovery_error');
+  return copies.sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+}
+
+export function removeRecovery({ key, raw }) {
+  // Current records are immutable. Older app versions share a mutable recovery key.
+  if (key !== RECOVERY_KEY || localStorage.getItem(key) === raw) localStorage.removeItem(key);
 }
 
 function openKeys() {

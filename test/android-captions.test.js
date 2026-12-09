@@ -142,6 +142,26 @@ test('Android browser captions reconnect across silence, late finals and repeate
       assert.deepEqual(state.captions, ['دیر رسید', 'بله']);
     });
 
+    await t.test('a late caption keeps its turn order even after the next recognizer reports', async () => {
+      let next = 1;
+      const turns = [];
+      const { state, finish } = open(browserCaptions, {
+        reserveFinal: () => next++,
+        final: (text, id = next++) => turns.push({ id, text }),
+      });
+      await finish;
+      const earlier = engine;
+      earlier.onaudiostart();
+      t.mock.timers.tick(1500);
+      earlier.onend();
+      t.mock.timers.tick(0);
+      engine.onaudiostart();
+      engine.onresult({ resultIndex: 0, results: [final('Second')] });
+      earlier.onresult({ resultIndex: 0, results: [final('First')] });
+      assert.deepEqual(turns, [{ id: 2, text: 'Second' }, { id: 1, text: 'First' }]);
+      state.session.abort();
+    });
+
     await t.test('recognizers that end at once back off and then report a failure', async () => {
       const { state, finish } = open(browserCaptions);
       await finish;

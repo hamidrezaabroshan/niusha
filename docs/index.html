@@ -93,7 +93,7 @@
             <button type="button" :aria-pressed="mode === 'gemini'" @click="chooseMode('gemini')">{{ t('gemini') }}</button>
           </div>
         </div>
-        <div v-if="mode === 'shenava'" class="offline-download">
+        <div v-if="mode === 'shenava' || browserReplyFallback" class="offline-download">
           <button v-if="offlineStatus !== 'offlineReady'" type="button" class="button primary"
             :disabled="offlineStatus === 'offlineChecking' || offlineStatus === 'offlineDownloading'"
             @click="prepareOfflineModels">{{ t('offlineDownload') }}</button>
@@ -167,7 +167,10 @@
                 </div>
               </template>
             </article>
-            <p v-if="interim" class="caption-text interim" dir="auto">{{ interim }}</p>
+            <div v-if="interim">
+              <p v-if="listening === 'micOff'" class="quiet">{{ t('incompleteCaption') }}</p>
+              <p class="caption-text interim" dir="auto">{{ interim }}</p>
+            </div>
           </div>
           <button v-if="newCaptionsBelow" type="button" class="button compact new-captions" @click="showNewestCaptions">
             {{ t('newCaptions') }} <span aria-hidden="true">↓</span>
@@ -202,7 +205,7 @@
                 <span class="switch-track" aria-hidden="true"></span><span>{{ t('faceToFace') }}</span>
               </button>
               <button type="button" class="button toggle-button" role="switch" :aria-label="t('liveSpeech')"
-                :aria-checked="liveSpeech" :disabled="offlineBlocked && !liveSpeech" @click="toggleSpeech">
+                :aria-checked="liveSpeech" :disabled="replyOfflineBlocked && !liveSpeech" @click="toggleSpeech">
                 <span class="switch-track" aria-hidden="true"></span><span>{{ t('liveSpeech') }}</span>
               </button>
             </div>
@@ -225,16 +228,19 @@
           <div class="status" :class="{ 'status-on': voiceStatus === 'reading', idle: voiceStatus === 'readingIdle' }" role="status">
             <span class="status-dot" aria-hidden="true"></span>{{ t(voiceStatus) }}
           </div>
-          <p v-if="offlineBlocked" class="quiet hint">{{ t('needsModels') }}</p>
-          <p v-if="speechError || (mode === 'browser' && !browserVoiceAvailable)" class="notice error" role="status">
-            {{ t(speechError || 'voice_missing') }}
+          <p v-if="browserReplyFallback" class="quiet hint" role="status">
+            {{ t(replyOfflineBlocked ? 'browserFallbackDownload' : 'browserFallbackReady') }}
+          </p>
+          <p v-else-if="replyOfflineBlocked" class="quiet hint">{{ t('needsModels') }}</p>
+          <p v-if="speechError" class="notice error" role="status">
+            {{ t(speechError) }}
           </p>
           <textarea id="reply-editor" ref="editor" :value="draft" :dir="draft ? 'auto' : (replyLanguage === 'fa-IR' ? 'rtl' : 'ltr')"
             :lang="replyLanguage" :placeholder="t('placeholder')" :aria-label="t('reply')"
             @input="input" @compositionstart="compositionStart" @compositionend="compositionEnd"></textarea>
           <div class="reply-actions">
             <button type="button" class="button primary reply-primary" :class="{ active: manualPending }"
-              :disabled="(offlineBlocked || !draft.trim()) && !manualPending" @click="readNow">
+              :disabled="(replyOfflineBlocked || !draft.trim()) && !manualPending" @click="readNow">
               <span aria-hidden="true">{{ manualPending ? '■' : (locale === 'fa' ? '◂' : '▸') }}</span>
               {{ t(manualPending ? 'stopRead' : 'read') }}
             </button>
@@ -365,6 +371,14 @@
     <dialog ref="recoveryDialog" aria-labelledby="recovery-title" @cancel.prevent>
       <div class="dialog-body">
         <h2 id="recovery-title">{{ t('recoverTitle') }}</h2><p>{{ t('recoverHelp') }}</p>
+        <label v-if="recoveryOptions.length > 1" class="field">
+          <span>{{ t('chooseRecovery') }}</span>
+          <select v-model="selectedRecovery" dir="auto">
+            <option v-for="copy in recoveryOptions" :key="copy.key" :value="copy.key">
+              {{ copy.preview || t('recoverTitle') }}{{ copy.savedAt ? ' · ' + new Date(copy.savedAt).toLocaleString(locale) : '' }}
+            </option>
+          </select>
+        </label>
         <div class="dialog-actions">
           <button class="button primary" type="button" @click="resolveRecovery(true)">{{ t('restore') }}</button>
           <button class="button plain" type="button" @click="resolveRecovery(false)">{{ t('startFresh') }}</button>

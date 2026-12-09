@@ -1,8 +1,9 @@
 // Conversation turns and the reply draft, with autosave, crash recovery, and named export.
 import { AUTOSAVE_INTERVAL } from './config.js';
-import { loadRecovery, saveRecovery } from './storage.js';
+import { listRecoveries, removeRecovery, saveRecovery } from './storage.js';
 
 const { computed, nextTick, ref } = globalThis.Vue;
+const TAB_RECOVERY_KEY = 'niusha:tab-recovery';
 
 export function downloadFile(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -28,8 +29,15 @@ export function useConversation({ t, captionLog, saveDialog, recoveryDialog, bef
   const fileName = ref('');
   const saving = ref(false);
   const canPickFile = typeof globalThis.showSaveFilePicker === 'function';
+  const recoveryOptions = ref([]);
+  const selectedRecovery = ref('');
+  // A new document gets its own writer even when a browser duplicates sessionStorage.
+  const recoveryId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   let nextTurn = 1;
-  let recoveryCopy;
+  let recoveryCopies = [];
+  let restoredCopy;
+  let savedCopy;
+  let recoveryRevision = 0;
   let recoveryDirty = false;
   let autosaveTimer;
 
@@ -52,31 +60,41 @@ export function useConversation({ t, captionLog, saveDialog, recoveryDialog, bef
   }
 
   function autoSave() {
-    if (recoveryCopy || !recoveryDirty) return true;
+    if (recoveryCopies.length || !recoveryDirty) return true;
+    let key;
     try {
-      saveRecovery(turns.value, draft.value);
-      recoveryDirty = false;
-      recoveryStatus.value = 'recoverySaved';
-      return true;
+      key = saveRecovery(turns.value, draft.value, `${recoveryId}:${++recoveryRevision}`);
     } catch {
       recoveryStatus.value = 'autosave_error';
       return false;
     }
+    recoveryDirty = false;
+    recoveryStatus.value = 'recoverySaved';
+    try { sessionStorage.setItem(TAB_RECOVERY_KEY, key); } catch {}
+    // Replace a previous copy only once the new revision is durable.
+    for (const copy of [savedCopy, restoredCopy]) {
+      if (copy) {
+        try { removeRecovery(copy); } catch {}
+      }
+    }
+    savedCopy = { key };
+    restoredCopy = undefined;
+    return true;
   }
 
   function resolveRecovery(restore) {
+    const recoveryCopy = recoveryCopies.find(copy => copy.key === selectedRecovery.value);
+    recoveryCopies = [];
+    recoveryOptions.value = [];
+    recoveryDialog.value.close();
     if (restore && recoveryCopy) {
       beforeRestore();
       turns.value = recoveryCopy.turns;
       nextTurn = turns.value.reduce((largest, turn) => Math.max(largest, turn.id + 1), 1);
       draft.value = recoveryCopy.draft;
-      recoveryStatus.value = 'restored';
-    }
-    recoveryCopy = undefined;
-    recoveryDialog.value.close();
-    if (!restore) {
+      restoredCopy = recoveryCopy;
       recoveryDirty = true;
-      autoSave();
+      if (autoSave()) recoveryStatus.value = 'restored';
     }
     nextTick(() => {
       const log = captionLog.value;
@@ -86,11 +104,18 @@ export function useConversation({ t, captionLog, saveDialog, recoveryDialog, bef
 
   function offerRecovery(afterRefresh) {
     try {
-      recoveryCopy = loadRecovery();
-      if (recoveryCopy) {
-        if (afterRefresh) resolveRecovery(true);
-        else recoveryDialog.value.showModal();
+      recoveryCopies = listRecoveries();
+      if (!recoveryCopies.length) return;
+      let preferred;
+      try { preferred = sessionStorage.getItem(TAB_RECOVERY_KEY); } catch {}
+      selectedRecovery.value = recoveryCopies.find(copy => copy.key === preferred)?.key ?? recoveryCopies[0].key;
+      recoveryOptions.value = recoveryCopies.map(({ key, savedAt, turns, draft }) => ({
+        key, savedAt, preview: Array.from(draft.trim() || turns.at(-1)?.text || '').slice(0, 60).join(''),
+      }));
+      if (afterRefresh && (selectedRecovery.value === preferred || (recoveryCopies.length === 1 && recoveryCopies[0].version === 1))) {
+        resolveRecovery(true);
       }
+      else recoveryDialog.value.showModal();
     } catch {
       recoveryStatus.value = 'recovery_error';
     }
@@ -146,7 +171,7 @@ export function useConversation({ t, captionLog, saveDialog, recoveryDialog, bef
   }
 
   return {
-    turns, captions, draft, recoveryStatus, saveStatus, fileName, saving, canPickFile,
+    turns, captions, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, saving, canPickFile,
     addTurn, reserveTurn, markChanged, autoSave, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
     openSave, exportConversation,
   };

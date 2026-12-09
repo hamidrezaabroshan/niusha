@@ -9,8 +9,23 @@ async function loadWorker() {
   vm.runInContext(source, context);
   // Copy results out of the worker's realm so assertions compare plain arrays.
   const plain = fn => (...args) => JSON.parse(JSON.stringify(fn(...args)));
-  return { splitSegments: plain(context.splitSegments), groupWords: plain(context.groupWords) };
+  vm.runInContext('enLex = new Map()', context);
+  return {
+    splitSegments: plain(context.splitSegments), groupWords: plain(context.groupWords),
+    englishToWords: plain(context.englishToWords), splitLangSpans: plain(context.splitLangSpans),
+  };
 }
+
+test('offline English speech preserves numbers and reads standalone digits in the selected language', async () => {
+  const { englishToWords, splitLangSpans, splitSegments } = await loadWorker();
+  assert.deepEqual(englishToWords('Meet at 5'), englishToWords('Meet at five'));
+  assert.notDeepEqual(englishToWords('Take 2 tablets'), englishToWords('Take 9 tablets'));
+  assert.deepEqual(englishToWords('3.50'), englishToWords('three point five zero'));
+  assert.deepEqual(englishToWords('۱٬۲۰۵'), englishToWords('one thousand two hundred five'));
+  assert.deepEqual(englishToWords('7:05'), englishToWords('seven oh five'));
+  assert.deepEqual(splitLangSpans('۱۲', 'en'), [['en', '۱۲']]);
+  assert.deepEqual(splitSegments('۳.۵ kg'), ['۳.۵ kg']);
+});
 
 test('offline voice reads long text in short parts', async () => {
   const { splitSegments, groupWords } = await loadWorker();

@@ -8,7 +8,7 @@ import { shenavaCaptions } from './shenava.js';
 const { nextTick, ref, watch } = globalThis.Vue;
 const BROWSER_LOG_LIMIT = 1000;
 
-export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBlocked, keySaved, addTurn, errorCode }) {
+export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode }) {
   const newCaptionsBelow = ref(false);
   const listening = ref('micOff');
   const listeningError = ref('');
@@ -86,8 +86,7 @@ export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBl
     listeningNotice.value = '';
     if (listeningSession && finishCaptions) {
       listening.value = 'finishingCaptions';
-      finishCaptions();
-      return;
+      return finishCaptions();
     }
     if (listeningSession) {
       stopListening();
@@ -99,10 +98,13 @@ export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBl
       return;
     }
     const session = new AbortController();
+    interim.value = '';
     listeningSession = session;
     finishCaptions = undefined;
     listening.value = 'connecting';
-    const current = action => value => { if (listeningSession === session) action(value); };
+    const current = action => (...args) => {
+      if (listeningSession === session) return action(...args);
+    };
     const callbacks = {
       ended: current(notice => {
         stopListening();
@@ -112,10 +114,12 @@ export function useCaptions({ mode, spoken, captionLog, offlineStatus, offlineBl
       connecting: current(status => { listening.value = status ?? 'connecting'; }),
       notice: current(value => { listeningNotice.value = value; }),
       interim: current(text => { scrollCaptions(); interim.value = text; }),
-      final: current(text => { scrollCaptions(); addTurn('caption', text); }),
+      final: current((text, id) => { scrollCaptions(); addTurn('caption', text, id); }),
+      reserveFinal: current(reserveTurn),
       detected: current(language => { detected.value = language; }),
-      error: current(code => {
+      error: current((code, partial = '') => {
         stopListening();
+        interim.value = partial;
         if (code === 'offline_missing') offlineStatus.value = 'offlineNeedsDownload';
         listeningError.value = code;
       }),

@@ -21,9 +21,10 @@ test('browser reading moves on when Chrome never reports the end of an utterance
     spoken[0].onstart();
     t.mock.timers.tick(10_000);
     assert.equal(resumes, 1);
-    // No end event arrives: the reading finishes on its deadline instead of blocking the queue.
+    // The deadline releases the queue and reports unconfirmed completion.
+    const timedOut = assert.rejects(reading, /speech_timeout/);
     t.mock.timers.tick(10_000);
-    await reading;
+    await timedOut;
     assert.equal(started, 1);
     assert.equal(cancels, 1);
     assert.equal(spoken[0].onend, null);

@@ -24,10 +24,10 @@ export function useReplySpeech({
   let activePlayback;
   let playbackQueue = [];
   let typingTimer;
+  let retryTimer;
   let spokenCursor = 0;
   let lastTypedAt = 0;
-  // After a failed live reading, wait before requesting the same text again.
-  let liveRetryAt = 0;
+  let canRetry = true;
   let recentIntervals = [];
   let composing = false;
 
@@ -36,14 +36,16 @@ export function useReplySpeech({
     if (!activePlayback) voiceStatus.value = liveSpeech.value ? 'waitingToRead' : 'readingIdle';
   }
 
+  function cancelActivePlayback() {
+    const stopped = activePlayback;
+    activePlayback = undefined;
+    speakingText.value = '';
+    stopped.controller.abort();
+  }
+
   function stopPlayback(kind) {
     playbackQueue = kind ? playbackQueue.filter(job => job.kind !== kind) : [];
-    if (activePlayback && (!kind || activePlayback.kind === kind)) {
-      const stopped = activePlayback;
-      activePlayback = undefined;
-      speakingText.value = '';
-      stopped.controller.abort();
-    }
+    if (activePlayback && (!kind || activePlayback.kind === kind)) cancelActivePlayback();
     refreshPlaybackStatus();
     if (playbackQueue.length) void playNext();
   }
@@ -63,22 +65,33 @@ export function useReplySpeech({
         if (activePlayback !== playback) return;
         voiceStatus.value = 'reading';
         speakingText.value = job.text;
+        playback.started = true;
         id = reserveTurn();
       }, selectedVoice.value || undefined);
-      if (activePlayback === playback && id !== undefined) addTurn('reply', job.text, id);
+      if (activePlayback === playback && id !== undefined) {
+        addTurn('reply', job.text, id);
+        if (speechError.value !== 'speech_timeout') speechError.value = '';
+        canRetry = true;
+      }
     } catch (error) {
       if (!controller.signal.aborted) {
         speechError.value = errorCode(error, mode.value === 'gemini' ? 'gemini_unavailable' : 'speech_failed');
-        // Return unread live text to the draft's pending part so it is read on the next try.
-        const unread = [playback, ...playbackQueue].filter(item => item.kind === 'live');
-        if (unread.length && liveSpeech.value) {
-          spokenCursor = Math.min(spokenCursor, ...unread.map(item => item.start));
-          liveRetryAt = performance.now() + LIVE_RETRY_DELAY;
-        }
+        // A timeout may already have been audible. Move on without logging or replaying that chunk.
+        if (error.message === 'speech_timeout') return;
+        const unreadStart = playbackQueue.reduce((start, item) => Math.min(start, item.start), playback.start);
+        if (liveSpeech.value) spokenCursor = Math.min(spokenCursor, unreadStart);
         playbackQueue = [];
         if (speechError.value === 'offline_missing') {
           offlineStatus.value = 'offlineNeedsDownload';
           stopLiveSpeech();
+        } else if (liveSpeech.value && playback.kind === 'live' && !playback.started && canRetry) {
+          // Retry a failed synthesis once. After playback starts, a retry could repeat audible text.
+          canRetry = false;
+          clearTimeout(typingTimer);
+          retryTimer = setTimeout(() => {
+            retryTimer = undefined;
+            speakPending(true);
+          }, LIVE_RETRY_DELAY);
         }
       }
     } finally {
@@ -122,13 +135,15 @@ export function useReplySpeech({
     }
     if (!draft.value.trim() || !speechReady()) return;
     clearTimeout(typingTimer);
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
     spokenCursor = draft.value.length;
     playbackQueue = playbackQueue.filter(job => job.kind !== 'live');
-    let remaining = draft.value;
-    while (remaining) {
-      const chunk = nextChunk(remaining, true);
-      queueSpeech(chunk, 'manual');
-      remaining = remaining.slice(chunk.length);
+    let start = 0;
+    while (start < draft.value.length) {
+      const chunk = nextChunk(draft.value.slice(start), true);
+      queueSpeech(chunk, 'manual', start);
+      start += chunk.length;
     }
     refreshPlaybackStatus();
     void playNext();
@@ -137,8 +152,10 @@ export function useReplySpeech({
   function stopLiveSpeech() {
     liveSpeech.value = false;
     clearTimeout(typingTimer);
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
     lastTypedAt = 0;
-    liveRetryAt = 0;
+    canRetry = true;
     recentIntervals = [];
     stopPlayback();
   }
@@ -154,7 +171,7 @@ export function useReplySpeech({
   }
 
   function speakPending(flush = false) {
-    if (!liveSpeech.value || composing || performance.now() < liveRetryAt) return;
+    if (!liveSpeech.value || composing || retryTimer !== undefined) return;
     let pending = draft.value.slice(spokenCursor);
     let chunk = nextChunk(pending, flush);
     while (chunk) {
@@ -167,12 +184,22 @@ export function useReplySpeech({
   }
 
   function changeDraft(value, typed = true) {
-    if (draft.value === value) return;
-    if (liveSpeech.value) {
-      spokenCursor = moveSpeechCursor(draft.value, value, spokenCursor);
-      // Keep each unread live chunk's start aligned with the edited draft.
-      for (const job of [activePlayback, ...playbackQueue]) {
-        if (job?.kind === 'live') job.start = moveSpeechCursor(draft.value, value, job.start);
+    const previous = draft.value;
+    if (previous === value) return;
+    // Keep recovery positions aligned even during an on-demand reading.
+    for (const job of [activePlayback, ...playbackQueue]) {
+      if (job) job.start = moveSpeechCursor(previous, value, job.start);
+    }
+    if (liveSpeech.value && (!typed || !value.startsWith(previous.slice(0, spokenCursor)))) {
+      spokenCursor = moveSpeechCursor(previous, value, spokenCursor);
+      for (const job of playbackQueue) {
+        if (job.kind === 'live') spokenCursor = Math.min(spokenCursor, job.start);
+      }
+      playbackQueue = playbackQueue.filter(job => job.kind !== 'live');
+      if (activePlayback?.kind === 'live' && !activePlayback.started) {
+        spokenCursor = Math.min(spokenCursor, activePlayback.start);
+        cancelActivePlayback();
+        refreshPlaybackStatus();
       }
     }
     draft.value = value;
@@ -180,6 +207,8 @@ export function useReplySpeech({
     onDraftChange();
     clearTimeout(typingTimer);
     if (!typed) {
+      clearTimeout(retryTimer);
+      retryTimer = undefined;
       spokenCursor = value.length;
       return;
     }
@@ -188,9 +217,11 @@ export function useReplySpeech({
       const elapsed = now - lastTypedAt;
       if (lastTypedAt && elapsed < 4500) recentIntervals = [...recentIntervals.slice(-6), elapsed];
       lastTypedAt = now;
+      if (retryTimer === undefined) canRetry = true;
       speakPending();
-      const pause = Math.max(typingPause(recentIntervals), liveRetryAt - now);
-      if (draft.value.slice(spokenCursor).trim()) typingTimer = setTimeout(() => speakPending(true), pause);
+      if (retryTimer === undefined && draft.value.slice(spokenCursor).trim()) {
+        typingTimer = setTimeout(() => speakPending(true), typingPause(recentIntervals));
+      }
     }
   }
 

@@ -74,16 +74,26 @@ Open the loopback address printed by Wrangler. Vue 3.5.46 and the Vazirmatn font
 
 ## Conversation and privacy
 
-- Browser speech uses the browser's recognition and synthesis services. Their processing and available Persian voices depend on the browser, operating system, and installed voices. The app displays a missing-voice message and keeps the reply editable.
+- Browser speech uses the browser's recognition service for captions. If there is no browser voice for the reply language, Niusha uses Tiny-Ava for replies after the offline models are downloaded. The caption mode stays on Browser speech. Reply editing works while the download is pending.
 - **Offline speech** is the default for new profiles. Select **Download offline models** once in the speech mode panel while connected. Niusha stores the pinned Shenava Rizeh v1.5 Persian caption model, voice activity detector, Tiny-Ava v2 Persian and English voices, and both runtimes in the current browser. Both speech tools reuse the saved files. An interrupted download resumes with the files that are still missing. Optional rewrites use Gemini only when requested.
 - Gemini speech sends microphone audio directly from the browser to Gemini Live using a single-use token from the Worker. A selected language biases recognition. Auto detect is available in Gemini mode and displays the detected language when Gemini reports it.
 - **Read now** reads the current reply on demand. Live speech reads at sentence punctuation, after an adaptive typing pause of 1.8–4.5 seconds, or at the next space once the pending text reaches 180 Unicode characters. It reads up to 180 characters at a time and leaves the remainder pending, preferring a word boundary. The shared playback queue reads one chunk at a time. The text export includes completed captions and fully played reply chunks.
 - Optional simplification and correction send only the selected text, up to 1,200 Unicode characters. The Worker uses the supplied Gemini key for the current request. The browser stores a non-extractable AES-GCM key and the encrypted API key together in IndexedDB. Scripts on the app origin can use that encryption key.
 - Use **Install app** to open Niusha from your home screen. On iPhone or iPad, use Safari’s **Add to Home Screen** with **Open as Web App**. Open the installed app online and finish **Download offline models** before using it offline.
 - On launch, Niusha fetches the app files from the server when reachable and falls back to its saved files offline. **Update** fetches the app files again and reloads after saving the current conversation. Model downloads, recovery data, and exported text files are kept.
-- A recovery copy in browser storage is updated at most every 10 seconds while changes are pending, and when the page closes normally. It includes the unfinished reply. The app opens a restore prompt on the next visit when a nonempty copy is present. Microphone capture and speech playback require a fresh action after restore.
+- Each active tab saves its own recovery copy in browser storage every 10 seconds while changes are pending and when the page closes normally. The copy includes the unfinished reply. The next visit offers to restore it and lets you choose when several copies are available. Microphone capture and speech playback require a fresh action after restore.
 
 ### Debugging browser captions
+
+| Browser and operating system | Caption capture |
+| --- | --- |
+| Chrome 135+ on Windows, macOS, Linux, and ChromeOS | Uses an explicit microphone track when Chrome identifies itself through browser hints. Other desktop Chrome builds use the browser's default input. [MDN start()](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/start) |
+| Chrome and other browsers exposing recognition on Android | Uses one utterance per recognizer and restarts after silence. Availability depends on the device's recognition service. [Chromium Android implementation](https://chromium.googlesource.com/chromium/src/+/main/content/public/android/java/src/org/chromium/content/browser/SpeechRecognitionImpl.java) |
+| Safari on macOS and iOS/iPadOS | Uses the browser's microphone input. On iOS/iPadOS, each recognizer handles one utterance. Siri and system settings can affect availability. [WebKit](https://webkit.org/blog/11648/new-webkit-features-in-safari-14-1/) |
+| Edge on Windows and macOS | Uses Edge's default microphone path. Microsoft documents an enterprise policy that can disable recognition. [Microsoft Learn](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/speechrecognitionenabled) |
+| Other browsers, including browsers on iOS/iPadOS | Uses recognition when the browser exposes it. Service availability is checked through the result of starting the recognizer. An unavailable service leaves the reply editor and other speech modes available. |
+
+These are capture strategies. Recognition accuracy and available languages depend on the browser's speech service.
 
 Select **Browser speech** and start live transcription. If captions stop, open **Browser speech diagnostics** below the captions and choose **Copy log** or **Download log**. Niusha keeps the most recent 1,000 events in the current page until it is reloaded or closed. The log includes recognition attempts, microphone events, result counts, errors, and restart timing. Enable **Include caption text** before reproducing a cutoff to capture new interim and final text in the export. Turning it off removes the captured text from the current log. Audio and credentials are excluded.
 

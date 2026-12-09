@@ -1,4 +1,4 @@
-import { openMicrophone } from './microphone.js';
+import { flushMicrophone, openMicrophone } from './microphone.js';
 
 export async function shenavaCaptions(callbacks, signal) {
   const AudioEngine = globalThis.AudioContext ?? globalThis.webkitAudioContext;
@@ -77,7 +77,7 @@ export async function shenavaCaptions(callbacks, signal) {
     const silence = context.createGain();
     silence.gain.value = 0;
     worklet.port.onmessage = ({ data }) => {
-      if (signal.aborted) return;
+      if (signal.aborted || data === 'flushed') return;
       const pcm = new DataView(data.buffer, data.byteOffset, data.byteLength);
       const count = pcm.byteLength / 2;
       queuedSamples += count;
@@ -89,9 +89,12 @@ export async function shenavaCaptions(callbacks, signal) {
     source.connect(worklet);
     worklet.connect(silence).connect(context.destination);
     callbacks.ready();
-    return () => {
+    return async () => {
       if (finishing || signal.aborted) return;
       finishing = true;
+      stream.getTracks().forEach(track => track.stop());
+      await flushMicrophone(worklet, signal);
+      if (signal.aborted) return;
       closeMic();
       finishTimer = setTimeout(() => callbacks.error('shenava_slow'), 30000);
       worker.postMessage({ finish: true });

@@ -7,11 +7,21 @@ class MicrophonePcm extends AudioWorkletProcessor {
     this.phase = 0;
     this.chunk = new Uint8Array(3200);
     this.offset = 0;
+    this.flushed = false;
+    this.port.onmessage = ({ data }) => {
+      if (data !== 'flush' || this.flushed) return;
+      this.flushed = true;
+      if (this.offset) {
+        const samples = this.chunk.slice(0, this.offset);
+        this.port.postMessage(samples, [samples.buffer]);
+      }
+      this.port.postMessage('flushed');
+    };
   }
 
   process(inputs) {
     const samples = inputs[0]?.[0];
-    if (!samples) return true;
+    if (!samples || this.flushed) return true;
     let pcm = new DataView(this.chunk.buffer);
     for (const sample of samples) {
       this.sampleTotal += sample;

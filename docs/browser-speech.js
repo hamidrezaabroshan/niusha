@@ -1,5 +1,6 @@
 // Browser Web Speech: captions with SpeechRecognition and reading with speechSynthesis.
 import { openMicrophone } from './microphone.js';
+import { browserRecognitionProfile } from './browser-recognition-profile.js';
 
 export const Recognition = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
 const CAPTURE_START_TIMEOUT_MS = 12_000;
@@ -9,19 +10,6 @@ const CAPTION_RESPONSE_TIMEOUT_MS = 12_000;
 const QUICK_END_MS = 1000;
 const QUICK_END_LIMIT = 6;
 const RECONNECT_DELAY_MAX_MS = 4000;
-export function isAndroid() {
-  return globalThis.navigator?.userAgentData?.platform === 'Android'
-    || /Android/i.test(globalThis.navigator?.userAgent ?? '');
-}
-
-// Use one utterance per recognizer on phones, where continuous recognition can stall.
-const phoneBrowser = () => /iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent ?? '')
-  || globalThis.navigator?.userAgentData?.mobile === true;
-
-function chromeSupportsAudioTrack() {
-  const chrome = globalThis.navigator?.userAgentData?.brands?.find(({ brand }) => brand === 'Google Chrome');
-  return Number.parseInt(chrome?.version, 10) >= 135 && Boolean(navigator.mediaDevices?.getUserMedia);
-}
 
 export async function browserCaptions(language, callbacks, signal) {
   const debug = new URLSearchParams(globalThis.location?.search).get('debugSpeech') === '1';
@@ -54,14 +42,14 @@ export async function browserCaptions(language, callbacks, signal) {
   let quickEnds = 0;
   let everCaptured = false;
   let lastAudioEnd;
-  const android = isAndroid();
-  const continuous = !android && !phoneBrowser();
+  const profile = browserRecognitionProfile();
+  const { continuous } = profile;
   let microphone;
   function releaseMicrophone() {
     for (const track of microphone?.getTracks() ?? []) track.stop();
     microphone = undefined;
   }
-  if (continuous && chromeSupportsAudioTrack()) {
+  if (profile.useAudioTrack) {
     // Chrome can detect speech with its default input and still return empty results.
     microphone = await openMicrophone(signal);
     if (signal.aborted) {
@@ -72,6 +60,8 @@ export async function browserCaptions(language, callbacks, signal) {
 
   log?.('session opened', {
     language,
+    browser: profile.family,
+    os: profile.os,
     api: Recognition === globalThis.SpeechRecognition ? 'SpeechRecognition' : 'webkitSpeechRecognition',
     continuous,
     input: microphone ? 'microphone-track' : 'browser-microphone',
@@ -122,6 +112,7 @@ export async function browserCaptions(language, callbacks, signal) {
     const startedAt = Date.now();
     // A recognizer that ended without a caption may still deliver its final result.
     let acceptLateFinal = false;
+    let lateTurn;
     function awaitEnd() {
       if (!active || signal.aborted || finishing) return;
       clearTimeout(captureStartTimer);
@@ -223,7 +214,7 @@ export async function browserCaptions(language, callbacks, signal) {
       if (signal.aborted || finishing) return;
       if (error === 'no-speech') return awaitEnd();
       if (error === 'network' || error === 'aborted') {
-        if (android || failures >= 3) {
+        if (!profile.retryServiceErrors || failures >= 3) {
           callbacks.error(error === 'network' ? 'recognition_network' : 'recognition_failed');
           return;
         }
@@ -232,7 +223,7 @@ export async function browserCaptions(language, callbacks, signal) {
       }
       const errors = {
         'not-allowed': 'mic_permission',
-        'service-not-allowed': 'recognition_service',
+        'service-not-allowed': profile.serviceError,
         'audio-capture': 'mic_missing',
         'language-not-supported': 'recognition_language',
       };
@@ -256,6 +247,7 @@ export async function browserCaptions(language, callbacks, signal) {
         return;
       }
       acceptLateFinal = noCaption;
+      if (acceptLateFinal) lateTurn = callbacks.reserveFinal?.();
       // Silence and empty sessions are normal on Android, where each recognizer hears one
       // utterance. Keep listening, but slow down when recognizers keep ending at once.
       const quick = noCaption && Date.now() - startedAt < QUICK_END_MS;
@@ -290,7 +282,7 @@ export async function browserCaptions(language, callbacks, signal) {
       acceptLateFinal = false;
       log?.('late final result', { finals: texts.length },
         callbacks.includeCaptionText?.() ? { final: texts } : undefined);
-      for (const text of texts) callbacks.final(text);
+      callbacks.final(texts.join(' '), lateTurn);
     }
     // Ignore late service events after a replacement recognizer takes ownership, except a
     // final caption from a recognizer that ended without showing any words.
@@ -408,7 +400,7 @@ export function browserRead(text, language, signal, started, voiceURI) {
     deadline = setTimeout(() => {
       cleanup();
       synthesis.cancel();
-      resolve();
+      reject(new Error('speech_timeout'));
     }, 10_000 + Array.from(text).length * 300);
   });
 }

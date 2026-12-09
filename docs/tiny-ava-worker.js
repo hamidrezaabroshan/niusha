@@ -51,6 +51,49 @@ const EN_LETTERS = {
   x: "ˈɛ k s", y: "w ˈaɪ", z: "z ˈiː",
 };
 
+const EN_NUMBERS = [
+  "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+];
+const EN_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const EN_SCALES = ["", "thousand", "million", "billion", "trillion"];
+
+function englishDigits(digits) {
+  return [...digits].map(digit => EN_NUMBERS[Number(digit)]).join(" ");
+}
+
+function englishInteger(digits) {
+  if (digits.length > 15 || (digits.length > 1 && digits.startsWith("0"))) return englishDigits(digits);
+  if (digits === "0") return "zero";
+  const words = [];
+  for (let end = digits.length, scale = 0; end > 0; end -= 3, scale++) {
+    const group = Number(digits.slice(Math.max(0, end - 3), end));
+    if (!group) continue;
+    const remainder = group % 100;
+    const hundreds = group >= 100 ? EN_NUMBERS[Math.floor(group / 100)] + " hundred" : "";
+    const tens = remainder < 20 ? EN_NUMBERS[remainder] :
+      [EN_TENS[Math.floor(remainder / 10)], remainder % 10 ? EN_NUMBERS[remainder % 10] : ""].filter(Boolean).join(" ");
+    words.unshift([hundreds, remainder ? tens : "", EN_SCALES[scale]].filter(Boolean).join(" "));
+  }
+  return words.join(" ");
+}
+
+function englishNumberText(text) {
+  return text.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, digit => String(digit.charCodeAt(0) & 15))
+    .replace(/[\u066b\u066c]/g, mark => mark === "\u066b" ? "." : ",")
+    .replace(/[+−-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+|:\d{2})?/g, value => {
+      const sign = /^[+−-]/.test(value) ? (value[0] === "+" ? "plus " : "minus ") : "";
+      const [whole, fraction] = value.slice(sign ? 1 : 0).replace(/,/g, "").split(/[.:]/);
+      let suffix = "";
+      if (value.includes(":")) {
+        suffix = fraction === "00" ? " o'clock" : " " + (fraction.startsWith("0") ? "oh " + EN_NUMBERS[Number(fraction)] : englishInteger(fraction));
+      } else if (fraction) {
+        suffix = " point " + englishDigits(fraction);
+      }
+      return " " + sign + englishInteger(whole) + suffix + " ";
+    });
+}
+
 const utf8Enc = new TextEncoder();
 const utf8Dec = new TextDecoder("utf-8", { fatal: false });
 
@@ -110,7 +153,7 @@ function splitPunctChunks(text) {
     const prev = i > 0 ? text[i - 1] : "";
     const nxt = i + 1 < text.length ? text[i + 1] : "";
     if (ch === "'" && /[A-Za-z0-9]/.test(prev) && /[A-Za-z0-9]/.test(nxt)) continue;
-    if (".,:".includes(ch) && /\d/.test(prev) && /\d/.test(nxt)) continue;
+    if (".,:".includes(ch) && /\p{Nd}/u.test(prev) && /\p{Nd}/u.test(nxt)) continue;
     const seg = text.slice(start, i).trim();
     if (seg) pieces.push([false, seg]);
     pieces.push([true, ch]);
@@ -163,16 +206,16 @@ function splitSegments(text) {
   return segments;
 }
 
-function splitLangSpans(piece) {
-  const hasFa = /[\u0600-\u06FF]/.test(piece);
+function splitLangSpans(piece, defaultLanguage) {
+  const hasFa = /(?=[\u0600-\u06FF])\p{L}/u.test(piece);
   const hasEn = /[A-Za-z]/.test(piece);
   if (hasFa && !hasEn) return [["fa", piece]];
   if (hasEn && !hasFa) return [["en", piece]];
-  if (!hasFa && !hasEn) return [["fa", piece]];
+  if (!hasFa && !hasEn) return [[defaultLanguage, piece]];
   const spans = [];
   let cur = null, buf = [];
   for (const tok of piece.split(/\s+/)) {
-    const lang = /[\u0600-\u06FF]/.test(tok) ? "fa" : (/[A-Za-z]/.test(tok) ? "en" : (cur || "fa"));
+    const lang = /(?=[\u0600-\u06FF])\p{L}/u.test(tok) ? "fa" : (/[A-Za-z]/.test(tok) ? "en" : (cur || defaultLanguage));
     if (cur && lang !== cur) { spans.push([cur, buf.join(" ")]); buf = []; }
     cur = lang; buf.push(tok);
   }
@@ -276,7 +319,7 @@ function enRuleFallback(word) {
 }
 
 function englishToWords(span) {
-  const spaced = span.replace(/([a-z])([A-Z])/g, "$1 $2");
+  const spaced = englishNumberText(span).replace(/([a-z])([A-Z])/g, "$1 $2");
   const words = [];
   for (const m of spaced.matchAll(/[A-Za-z]+(?:'[A-Za-z]+)?/g)) {
     const w = m[0], low = w.toLowerCase();
@@ -307,7 +350,7 @@ function englishToWords(span) {
   return words;
 }
 
-async function phonemizeSentence(sentence) {
+async function phonemizeSentence(sentence, defaultLanguage) {
   const norm = normalizeText(ensureMark(sentence));
   const pChunks = splitPunctChunks(norm);
   const syms = [BOS], stress = [0];
@@ -316,7 +359,7 @@ async function phonemizeSentence(sentence) {
       if (syms[syms.length - 1] !== val && val in SYMBOL_TO_ID) { syms.push(val); stress.push(0); }
       continue;
     }
-    for (const [lang, span] of splitLangSpans(val)) {
+    for (const [lang, span] of splitLangSpans(val, defaultLanguage)) {
       const words = [];
       if (lang === "fa") {
         for (const group of groupWords(span, G2P_WORDS, G2P_CHARS)) words.push(...repr1ToWords(await runFaG2P(group)));
@@ -348,7 +391,7 @@ function limitPeak(wave) {
 }
 
 async function synthesizeSegment(text, voice) {
-  const ph = await phonemizeSentence(text);
+  const ph = await phonemizeSentence(text, voice === "en_f2" ? "en" : "fa");
   if (!ph) return null;
   const n = ph.ids.length;
   const out = await ttsSess.run({

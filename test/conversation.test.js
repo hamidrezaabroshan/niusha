@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { REWRITE_LIMIT, SPEECH_LIMIT } from '../docs/config.js';
 import { downloadOfflineModels, hasOfflineModels, offlineAssetCount, readOfflineAssets, shenavaAssets } from '../docs/offline-models.js';
 import { moveSpeechCursor, nextChunk, typingPause } from '../docs/speech-text.js';
-import { loadRecovery, saveRecovery } from '../docs/storage.js';
+import { listRecoveries, saveRecovery } from '../docs/storage.js';
 import worker from '../worker.js';
 
 test('live speech waits through ordinary spaces and reads a sentence or a typing pause', () => {
@@ -84,28 +84,73 @@ test('editing earlier spoken text preserves the boundary of pending text', () =>
 
 test('a failed autosave preserves the last successful copy and its draft', () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  let raw;
   let fail = false;
+  const storage = {};
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
-    value: {
-      getItem: () => raw,
-      setItem: (_key, value) => {
+    value: Object.assign(storage, {
+      getItem: key => storage[key],
+      setItem: (key, value) => {
         if (fail) throw new DOMException('Storage full', 'QuotaExceededError');
-        raw = value;
+        storage[key] = value;
       },
-    },
+    }),
   });
   try {
     const turns = [{ id: 1, side: 'caption', text: 'سلام' }, { id: 2, side: 'reply', text: 'درود' }];
-    saveRecovery(turns, 'پیش‌نویس');
+    saveRecovery(turns, 'پیش‌نویس', 'first');
     fail = true;
-    assert.throws(() => saveRecovery([], 'new draft'), { name: 'QuotaExceededError' });
-    assert.deepEqual(loadRecovery(), { version: 1, turns, draft: 'پیش‌نویس' });
+    assert.throws(() => saveRecovery([], 'new draft', 'second'), { name: 'QuotaExceededError' });
+    const [copy] = listRecoveries();
+    assert.deepEqual(copy.turns, turns);
+    assert.equal(copy.draft, 'پیش‌نویس');
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
     else delete globalThis.localStorage;
   }
+});
+
+test('independent tabs recover their own drafts and can select an older copy', async t => {
+  const storage = {
+    getItem(key) { return this[key] ?? null; },
+    setItem(key, value) { this[key] = value; },
+    removeItem(key) { delete this[key]; },
+  };
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  const ref = value => ({ value });
+  globalThis.Vue = { ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };
+  t.after(() => {
+    delete globalThis.Vue;
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+    else delete globalThis.localStorage;
+  });
+  const { useConversation } = await import('../docs/conversation.js');
+  const dialog = ref({ showModal() {}, close() {} });
+  const tab = () => useConversation({ captionLog: ref(null), recoveryDialog: dialog, beforeRestore() {} });
+  const first = tab();
+  const second = tab();
+  first.offerRecovery(false);
+  second.offerRecovery(false);
+  first.addTurn('caption', 'First tab');
+  first.draft.value = 'First draft';
+  assert.equal(first.autoSave(), true);
+  second.draft.value = 'Second draft';
+  second.markChanged();
+  assert.equal(second.autoSave(), true);
+
+  const restored = tab();
+  restored.offerRecovery(false);
+  assert.equal(restored.recoveryOptions.value.length, 2);
+  restored.selectedRecovery.value = restored.recoveryOptions.value.find(copy => copy.preview === 'First draft').key;
+  // A later autosave from the first tab stays recoverable when an older copy is restored.
+  first.draft.value = 'Edited first draft';
+  first.markChanged();
+  assert.equal(first.autoSave(), true);
+  restored.resolveRecovery(true);
+  assert.equal(restored.draft.value, 'First draft');
+  assert.equal(restored.turns.value[0].text, 'First tab');
+  assert.deepEqual(listRecoveries().map(copy => copy.draft).sort(), ['Edited first draft', 'First draft', 'Second draft']);
 });
 
 const env = { PAGES_ORIGIN: 'https://example.github.io' };
