@@ -7,7 +7,7 @@ import { shenavaCaptions } from './shenava.js';
 const { ref, watch } = globalThis.Vue;
 const BROWSER_LOG_LIMIT = 1000;
 
-export function useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode }) {
+export function useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode, isReading }) {
   const listening = ref('micOff');
   const listeningError = ref('');
   const listeningNotice = ref('');
@@ -17,8 +17,15 @@ export function useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySa
   const browserLogStatus = ref('');
   const interim = ref('');
   const detected = ref('');
+  const inputActivity = ref('');
   let listeningSession;
   let finishCaptions;
+  let activityTimer;
+
+  function clearActivity() {
+    clearTimeout(activityTimer);
+    inputActivity.value = '';
+  }
 
   function stopListening() {
     const session = listeningSession;
@@ -26,6 +33,7 @@ export function useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySa
     listeningSession = undefined;
     finishCaptions = undefined;
     listening.value = 'micOff';
+    clearActivity();
     listeningNotice.value = '';
     interim.value = '';
     detected.value = '';
@@ -62,6 +70,7 @@ export function useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySa
     listeningNotice.value = '';
     if (listeningSession && finishCaptions) {
       listening.value = 'finishingCaptions';
+      clearActivity();
       return finishCaptions();
     }
     if (listeningSession) {
@@ -81,16 +90,43 @@ export function useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySa
     const current = action => (...args) => {
       if (listeningSession === session) return action(...args);
     };
+    let nativeSpeechEvent = false;
+    let microphoneSound = false;
+    function indicate(activity) {
+      if (listening.value !== 'listening' || isReading()) return;
+      inputActivity.value = activity;
+    }
+    function captionActivity(text) {
+      if (!text.trim() || nativeSpeechEvent) return;
+      if (mode.value !== 'browser' && !microphoneSound) return;
+      indicate('speakingNow');
+      clearTimeout(activityTimer);
+      activityTimer = setTimeout(() => indicate(microphoneSound ? 'soundDetected' : ''), 1100);
+    }
     const callbacks = {
       ended: current(notice => {
         stopListening();
         listeningNotice.value = notice ?? '';
       }),
       ready: current(() => { listening.value = 'listening'; }),
-      connecting: current(status => { listening.value = status ?? 'connecting'; }),
+      connecting: current(status => {
+        clearActivity();
+        nativeSpeechEvent = false;
+        listening.value = status ?? 'connecting';
+      }),
       notice: current(value => { listeningNotice.value = value; }),
-      interim: current(text => { interim.value = text; }),
-      final: current((text, id) => addTurn('caption', text, id)),
+      sound: current(active => {
+        microphoneSound = active;
+        clearActivity();
+        if (active) indicate('soundDetected');
+      }),
+      speech: current(active => {
+        nativeSpeechEvent = true;
+        clearActivity();
+        if (active) indicate('speakingNow');
+      }),
+      interim: current(text => { interim.value = text; captionActivity(text); }),
+      final: current((text, id) => { addTurn('caption', text, id); captionActivity(text); }),
       reserveFinal: current(reserveTurn),
       detected: current(language => { detected.value = language; }),
       error: current((code, partial = '') => {
@@ -134,6 +170,6 @@ export function useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySa
 
   return {
     listening, listeningError, listeningNotice, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
-    stopListening, exportBrowserLog, toggleListening,
+    inputActivity, clearActivity, stopListening, exportBrowserLog, toggleListening,
   };
 }

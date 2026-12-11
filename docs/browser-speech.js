@@ -99,7 +99,7 @@ export async function browserCaptions(language, callbacks, signal) {
     recognition.continuous = continuous;
     recognition.interimResults = true;
     if (log) {
-      for (const event of ['soundstart', 'soundend', 'speechend']) {
+      for (const event of ['soundstart', 'soundend']) {
         recognition['on' + event] = () => log(event);
       }
     }
@@ -155,7 +155,8 @@ export async function browserCaptions(language, callbacks, signal) {
     };
     engine.onspeechstart = () => {
       log?.('speechstart');
-      if (signal.aborted || finishing) return;
+      if (signal.aborted || retired || finishing) return;
+      callbacks.speech?.(true);
       heardSpeech = true;
       clearTimeout(captionTimer);
       // Chrome can detect speech and then deliver neither a result nor an error.
@@ -163,6 +164,10 @@ export async function browserCaptions(language, callbacks, signal) {
         log?.('caption response timed out');
         showNoCaption();
       }, CAPTION_RESPONSE_TIMEOUT_MS);
+    };
+    engine.onspeechend = () => {
+      log?.('speechend');
+      if (!signal.aborted && !retired && !finishing) callbacks.speech?.(false);
     };
     engine.onnomatch = () => {
       log?.('nomatch');

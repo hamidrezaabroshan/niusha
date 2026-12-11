@@ -44,27 +44,42 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
   let recoveryRevision = 0;
   let recoveryDirty = false;
   let autosaveTimer;
+  let followingTranscript = true;
+  let lastScrollTop = 0;
 
   function transcriptScrolled() {
     const log = transcriptLog.value;
-    if (log && log.scrollHeight - log.scrollTop - log.clientHeight <= 100) newTurnsBelow.value = false;
+    if (!log) return;
+    lastScrollTop = log.scrollTop;
+    followingTranscript = log.scrollHeight - log.scrollTop - log.clientHeight <= 48;
+    if (followingTranscript) newTurnsBelow.value = false;
   }
 
   function showNewestTurns() {
     const log = transcriptLog.value;
+    followingTranscript = true;
     newTurnsBelow.value = false;
-    if (log) log.scrollTop = log.scrollHeight;
+    if (log) {
+      log.scrollTop = log.scrollHeight;
+      lastScrollTop = log.scrollTop;
+    }
   }
 
   function scrollTranscript() {
     const log = transcriptLog.value;
     if (!log) return;
+    // A caption can arrive between a scroll update and delivery of its scroll event.
+    if (log.scrollTop < lastScrollTop) transcriptScrolled();
     // Keep the reader's place when they scrolled back.
-    if (log.scrollHeight - log.scrollTop - log.clientHeight > 100) {
+    if (!followingTranscript) {
       newTurnsBelow.value = true;
       return;
     }
-    nextTick(showNewestTurns);
+    nextTick(() => {
+      if (log.scrollTop < lastScrollTop) transcriptScrolled();
+      if (followingTranscript) showNewestTurns();
+      else newTurnsBelow.value = true;
+    });
   }
 
   function addTurn(side, text, id = nextTurn++) {

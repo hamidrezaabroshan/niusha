@@ -28,7 +28,6 @@ createApp({
     const theme = ref(['light', 'dark'].includes(settings.theme) ? settings.theme : 'system');
     const speechModes = ['shenava', 'browser', 'gemini'];
     const mode = ref(speechModes.includes(settings.mode) ? settings.mode : 'shenava');
-    let onboardingComplete = settings.onboardingComplete ?? speechModes.includes(settings.mode);
     const spoken = ref(mode.value === 'shenava' ? DEFAULT_LANGUAGE :
       mode.value === 'gemini' && settings.spoken === 'auto' ? 'auto' : knownLanguage(settings.spoken));
     const replyLanguage = ref(knownLanguage(settings.replyLanguage));
@@ -53,8 +52,8 @@ createApp({
     const editor = ref(null);
     const transcriptLog = ref(null);
     const settingsDialog = ref(null);
-    const welcomeDialog = ref(null);
-    const offlineSetupDialog = ref(null);
+    const showReplyDialog = ref(null);
+    const conversationButton = ref(null);
     const installDialog = ref(null);
     const appInstalled = ref(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
     const refreshStatus = ref('');
@@ -110,8 +109,7 @@ createApp({
         cancelCorrection();
         cancelSimplification();
         if (mode.value === 'gemini') {
-          stopListening();
-          stopLiveSpeech();
+          stopConversation();
         }
       },
     });
@@ -123,30 +121,93 @@ createApp({
     } = useConversation({
       t, transcriptLog, saveDialog, recoveryDialog,
       beforeRestore() {
-        stopListening();
-        stopLiveSpeech();
+        stopConversation();
       },
     });
     const {
       listening, listeningError, listeningNotice, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
-      stopListening, exportBrowserLog, toggleListening,
-    } = useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode });
+      inputActivity, clearActivity, stopListening, exportBrowserLog, toggleListening,
+    } = useCaptions({
+      mode, spoken, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode,
+      isReading: () => voiceStatus.value === 'reading',
+    });
     watch(interim, text => { if (text) scrollTranscript(); });
     const {
-      voiceStatus, speechError, liveSpeech, manualPending, speakingText,
-      readNow, stopLiveSpeech, toggleSpeech, changeDraft, input, compositionStart, compositionEnd,
+      voiceStatus, speechError, liveSpeech, speakingText,
+      readNow, stopReading, stopLiveSpeech, toggleSpeech, changeDraft, input, compositionStart, compositionEnd,
     } = useReplySpeech({
       mode: replyMode, replyLanguage, selectedVoice, draft, offlineStatus, offlineBlocked: replyOfflineBlocked, keySaved, errorCode,
       addTurn, reserveTurn, markChanged, onDraftChange: () => cancelCorrection(),
     });
+    watch(() => voiceStatus.value === 'reading', clearActivity, { flush: 'sync' });
+    const conversationActive = computed(() => liveSpeech.value
+      || !['micOff', 'finishingCaptions'].includes(listening.value));
+    const readingActive = computed(() => ['preparing', 'reading'].includes(voiceStatus.value));
+    const canReadManually = computed(() => !liveSpeech.value && !readingActive.value && Boolean(draft.value.trim()));
+    const captionStatus = computed(() => {
+      if (listening.value !== 'listening') return listening.value;
+      if (voiceStatus.value === 'reading') return 'listeningWhileReading';
+      return inputActivity.value || 'listening';
+    });
+    const conversationAction = computed(() => {
+      if (conversationActive.value) return 'pauseConversation';
+      if (listening.value === 'finishingCaptions') return 'finishingCaptions';
+      if (offlineBlocked.value) {
+        if (offlineStatus.value === 'offlineDownloading') return offlineStatusLabel.value;
+        return updatingOfflineModel.value ? 'offlineRetryUpdate' : 'offlineDownload';
+      }
+      return 'startConversation';
+    });
+    const conversationBlocked = computed(() => listening.value === 'finishingCaptions'
+      || (offlineBlocked.value && ['offlineChecking', 'offlineDownloading'].includes(offlineStatus.value)));
     // The face-to-face panel shows the text being read aloud, or else the latest spoken reply.
     const faceText = computed(() => speakingText.value
       || turns.value.findLast(turn => turn.side === 'reply')?.text || '');
+    const displayReply = computed(() => draft.value.trim() || faceText.value);
+    const quickReplies = computed(() => messages[replyLanguage.value === 'fa-IR' ? 'fa' : 'en'].quickReplies);
     const { alternativeKeys, keyboardRows, pressKey } = useKeyboard({ editor, replyLanguage, changeDraft });
     const {
       simplify, correct, simplifiedCaptions,
       cancelSimplification, cancelCorrection, simplifyCaption, correctReply, applySuggestion,
     } = useRewrites({ simplifyEnabled, correctEnabled, draft, editor, errorCode, changeDraft });
+
+    function stopConversation() {
+      stopLiveSpeech();
+      stopListening();
+    }
+
+    function changeConversation() {
+      if (conversationBlocked.value) return;
+      if (conversationActive.value) {
+        stopLiveSpeech();
+        if (listening.value !== 'micOff') void toggleListening();
+      } else if (offlineBlocked.value) {
+        void prepareOfflineModels();
+      } else {
+        toggleSpeech();
+        void toggleListening();
+      }
+    }
+
+    async function stopCurrentReply(event) {
+      const dialog = event.currentTarget.closest('dialog');
+      stopReading();
+      if (event.detail === 0) {
+        await nextTick();
+        (dialog?.querySelector('button[autofocus]') ?? editor.value)?.focus({ preventScroll: true });
+      }
+    }
+
+    function addQuickReply(phrase, event) {
+      const current = draft.value.trimEnd();
+      changeDraft(current ? `${current}\n${phrase}` : phrase);
+      event.currentTarget.closest('details').open = false;
+      nextTick(() => {
+        const input = editor.value;
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      });
+    }
 
     async function prepareOfflineModels() {
       if (offlineStatus.value === 'offlineDownloading') return;
@@ -180,28 +241,13 @@ createApp({
         saveSettings({
           locale: locale.value, theme: theme.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
           replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, faceToFace: faceToFace.value, captionSize: captionSize.value,
-          voices: { ...voiceChoices }, onboardingComplete,
+          voices: { ...voiceChoices },
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
         });
         settingsError.value = '';
       } catch {
         settingsError.value = 'settings_error';
       }
-    }
-
-    function startOnboardingDownload() {
-      welcomeDialog.value.close();
-      offlineSetupDialog.value.showModal();
-      if (offlineStatus.value !== 'offlineReady') prepareOfflineModels();
-    }
-
-    async function finishOnboarding() {
-      onboardingComplete = true;
-      savePreferences();
-      if (welcomeDialog.value.open) welcomeDialog.value.close();
-      if (offlineSetupDialog.value.open) offlineSetupDialog.value.close();
-      await nextTick();
-      document.querySelector('[data-onboarding-focus]')?.focus({ preventScroll: true });
     }
 
     function chooseMode(next) {
@@ -254,8 +300,7 @@ createApp({
     systemDark.addEventListener('change', applyTheme);
     watch(theme, applyTheme, { immediate: true });
     watch(mode, (value, previous) => {
-      stopListening();
-      stopLiveSpeech();
+      stopConversation();
       listeningError.value = speechError.value = '';
       if (value === 'shenava') spoken.value = DEFAULT_LANGUAGE;
       else if (previous === 'shenava' || (value === 'browser' && spoken.value === 'auto')) {
@@ -263,12 +308,12 @@ createApp({
       }
     }, { flush: 'sync' });
     watch(spoken, value => {
-      stopListening();
+      stopConversation();
       listeningError.value = '';
       if (mode.value !== 'shenava' && value !== 'auto') lastManualLanguage = value;
     }, { flush: 'sync' });
     watch(replyLanguage, () => {
-      stopLiveSpeech();
+      stopConversation();
       speechError.value = '';
       alternativeKeys.value = false;
       updateVoice();
@@ -276,14 +321,14 @@ createApp({
     watch(offlineStatus, async value => {
       if (value !== 'offlineReady' || document.activeElement?.id !== 'setup-title') return;
       await nextTick();
-      document.querySelector('[data-onboarding-focus]')?.focus({ preventScroll: true });
+      conversationButton.value?.focus({ preventScroll: true });
     });
     watch(replyMode, stopLiveSpeech, { flush: 'sync' });
     watch([locale, theme, mode, spoken, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
     watch(voiceChoices, savePreferences, { deep: true });
 
     onMounted(async () => {
-      const modelsChecked = checkOfflineModels();
+      void checkOfflineModels();
       addEventListener('online', () => {
         if (updatingOfflineModel.value && offlineStatus.value === 'offline_download_error') prepareOfflineModels();
       });
@@ -299,38 +344,30 @@ createApp({
       startAutosave();
       addEventListener('pagehide', event => {
         autoSave();
-        stopListening();
-        stopLiveSpeech();
+        stopConversation();
         cancelCorrection();
         cancelSimplification();
         if (!event.persisted) stopAutosave();
       });
-      const keyState = loadKeyState();
-      if (!afterRefresh && !onboardingComplete && !recoveryDialog.value.open) {
-        await modelsChecked;
-        if (offlineStatus.value !== 'offlineReady' && !document.querySelector('dialog[open]')) {
-          welcomeDialog.value.showModal();
-        }
-      }
-      await keyState;
+      await loadKeyState();
     });
 
     return {
       t, locale, theme, mode, speechModes, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
-      faceToFace, faceText,
+      faceToFace, faceText, displayReply, showReplyDialog, quickReplies, addQuickReply,
       captionSizes, captionSize, newTurnsBelow, transcriptScrolled, showNewestTurns, voiceOptions, selectedVoice,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, draft, editor, transcriptLog, settingsDialog,
-      welcomeDialog, offlineSetupDialog, startOnboardingDownload, finishOnboarding,
+      conversationActive, conversationBlocked, conversationAction, conversationButton, changeConversation, captionStatus,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, listeningNotice, interim, detected, voiceStatus,
       installDialog, appInstalled, refreshStatus, installApp, fullRefresh,
       offlineStatus, offlineStatusLabel, updatingOfflineModel, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
       speechError, browserReplyFallback, replyOfflineBlocked, browserRecognitionAvailable: Boolean(Recognition),
-      androidSpeech: browserRecognitionProfile().os === 'android', liveSpeech,
+      androidSpeech: browserRecognitionProfile().os === 'android', readingActive, speakingText, canReadManually, liveSpeech,
       hasBrowserLog, browserLogStatus, includeBrowserLogText, exportBrowserLog,
-      manualPending, settingsError, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope,
+      settingsError, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope,
       saving, canPickFile, canExport, keyInput, keySaved,
-      keyBusy, keyStatus, simplify, correct, simplifiedCaptions, toggleListening, chooseMode, enableGemini,
-      readNow, toggleSpeech, input, compositionEnd, compositionStart,
+      keyBusy, keyStatus, simplify, correct, simplifiedCaptions, chooseMode, enableGemini,
+      readNow, stopCurrentReply, input, compositionEnd, compositionStart,
       pressKey, cancelSimplification, cancelCorrection, simplifyCaption, correctReply, applySuggestion,
       resolveRecovery, openSave, exportConversation, updateKey,
     };

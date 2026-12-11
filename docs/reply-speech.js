@@ -31,6 +31,7 @@ export function useReplySpeech({
   let canRetry = true;
   let recentIntervals = [];
   let composing = false;
+  let skipCompositionSpeech = false;
 
   function refreshPlaybackStatus() {
     manualPending.value = activePlayback?.kind === 'manual' || playbackQueue.some(job => job.kind === 'manual');
@@ -155,8 +156,9 @@ export function useReplySpeech({
     void playNext();
   }
 
-  function stopLiveSpeech() {
-    liveSpeech.value = false;
+  function stopReading() {
+    spokenCursor = draft.value.length;
+    skipCompositionSpeech = composing;
     clearTimeout(typingTimer);
     clearTimeout(retryTimer);
     retryTimer = undefined;
@@ -164,6 +166,11 @@ export function useReplySpeech({
     canRetry = true;
     recentIntervals = [];
     stopPlayback();
+  }
+
+  function stopLiveSpeech() {
+    liveSpeech.value = false;
+    stopReading();
   }
 
   function toggleSpeech() {
@@ -241,7 +248,8 @@ export function useReplySpeech({
 
   function compositionEnd(event) {
     composing = false;
-    changeDraft(event.target.value);
+    changeDraft(event.target.value, !skipCompositionSpeech);
+    skipCompositionSpeech = false;
     if (liveSpeech.value && draft.value.slice(spokenCursor).trim()) {
       clearTimeout(typingTimer);
       typingTimer = setTimeout(() => speakPending(true), typingPause(recentIntervals));
@@ -250,6 +258,6 @@ export function useReplySpeech({
 
   return {
     voiceStatus, speechError, liveSpeech, manualPending, speakingText,
-    readNow, stopLiveSpeech, toggleSpeech, changeDraft, input, compositionStart, compositionEnd,
+    readNow, stopReading, stopLiveSpeech, toggleSpeech, changeDraft, input, compositionStart, compositionEnd,
   };
 }

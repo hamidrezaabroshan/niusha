@@ -78,6 +78,30 @@ test('the reply queue handles edits, failed playback, retries, and cancellation'
     reply.stopLiveSpeech();
   });
 
+  await t.test('Stop reading cancels current, queued, and pending text but allows new typing', async () => {
+    const reply = setup('Existing draft.');
+    reply.toggleSpeech();
+    assert.equal(spoken.length, 0);
+    const draft = 'Existing draft. First live sentence. Queued sentence. Pending words';
+    reply.changeDraft(draft);
+    spoken[0].onstart();
+    assert.equal(reply.speakingText.value, 'First live sentence.');
+    reply.compositionStart();
+    reply.stopReading();
+    await settle();
+    const composed = draft + ' typed before stop';
+    reply.compositionEnd({ target: { value: composed } });
+    t.mock.timers.tick(10_000);
+    assert.equal(reply.liveSpeech.value, true);
+    assert.equal(reply.speakingText.value, '');
+    assert.equal(spoken[0].onstart, null);
+    assert.equal(spoken.length, 1);
+    assert.deepEqual(turns, []);
+    reply.changeDraft(composed + ' New words.');
+    assert.equal(spoken[1].text, 'New words.');
+    reply.stopLiveSpeech();
+  });
+
   await t.test('a local browser voice reads multiple sentences in one utterance on demand', async () => {
     localVoice = true;
     const text = 'First sentence. Second sentence. Third sentence.';

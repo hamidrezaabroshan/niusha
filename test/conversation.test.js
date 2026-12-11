@@ -211,6 +211,7 @@ test('one ordered conversation can be exported together or by speaker', async t 
     transcriptLog: ref(log), saveDialog: ref({ showModal() {}, close() {} }),
     t: key => ({ defaultFile: 'Conversation', otherSide: 'Other person', reply: 'Your reply' })[key],
   });
+  conversation.transcriptScrolled();
   conversation.addTurn('caption', 'Did you get my message?');
   const replyId = conversation.reserveTurn();
   conversation.addTurn('caption', 'I sent it yesterday.');

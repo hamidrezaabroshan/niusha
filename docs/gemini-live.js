@@ -1,6 +1,6 @@
 // Gemini Live captions: streams microphone audio to Gemini over a WebSocket.
 import { geminiRequest } from './gemini.js';
-import { flushMicrophone, openMicrophone } from './microphone.js';
+import { flushMicrophone, monitorMicrophone, openMicrophone } from './microphone.js';
 
 const AudioEngine = globalThis.AudioContext ?? globalThis.webkitAudioContext;
 const LIVE_SOCKET = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
@@ -18,6 +18,7 @@ export async function geminiCaptions(language, callbacks, signal) {
   let finishTimer;
   let pending = '';
   let endingSoon = false;
+  const monitor = monitorMicrophone(callbacks.sound);
   function releaseMicrophone() {
     stream?.getTracks().forEach(track => track.stop());
     if (worklet) worklet.port.onmessage = null;
@@ -77,6 +78,7 @@ export async function geminiCaptions(language, callbacks, signal) {
           clearTimeout(timeout);
           worklet.port.onmessage = ({ data }) => {
             if (signal.aborted || data === 'flushed' || socket.readyState !== WebSocket.OPEN) return;
+            if (!finishing) monitor(new DataView(data.buffer, data.byteOffset, data.byteLength));
             if (socket.bufferedAmount > 128_000) {
               fail();
               return;

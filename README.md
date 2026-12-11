@@ -13,7 +13,7 @@
 ## Features
 
 - **Live captions** of what the hearing person says, updated word by word, with adjustable caption size.
-- **Spoken replies**: type with a physical or on-screen Persian keyboard, then press **Read now** or turn on **Live speech** to read while typing.
+- **Spoken replies**: type with a physical or on-screen keyboard. One **Start conversation** button starts captions and automatic reply reading together. **Stop reading** cancels the current and queued speech while the microphone stays on.
 - **Three speech modes**: **Offline speech** (Shenava captions and Tiny-Ava voices, running in the browser after a one-time download), **Browser speech**, and **Gemini speech**.
 - **Optional Gemini rewrites**: simplify a caption or correct a reply, sent only when you ask, using your own Gemini API key.
 - **Save conversation** as a UTF-8 text file. Export both sides together, captions only, or spoken replies only. Automatic crash recovery keeps both sides and the draft.
@@ -23,17 +23,18 @@
 
 1. Open Niusha in Chrome or Edge on a phone or computer. On iPhone or iPad, use Safari.
 2. In **Offline speech**, select **Download offline models** once while connected.
-3. Select **Start listening** and let the hearing person speak. Captions appear as they talk.
-4. Type your reply and select **Read now**, or turn on **Live speech**.
-5. Select **Save conversation** to keep a copy.
+3. Select **Start conversation**. The microphone status distinguishes waiting for speech from active speech.
+4. Type your reply. Niusha shows the words it's reading aloud. Use **Show my reply** to display large text, or **Quick replies** to add a common phrase.
+5. Use **Pause conversation** to stop the microphone and voice. While paused, **Read aloud** speaks the current draft on demand.
+6. In **Settings**, select **Save conversation** to keep a copy.
 
 ## Install on your phone
 
 Niusha is a web app. Installing it adds an icon to your home screen and lets it open without the browser bar, including offline.
 
-- **Android (Chrome or Edge):** open the link, then select **Install app** at the top of Niusha, or open the browser menu and choose **Install app** or **Add to Home screen**.
+- **Android (Chrome or Edge):** select **Install app** in Niusha’s **Settings**, or open the browser menu and choose **Install app** or **Add to Home screen**.
 - **iPhone or iPad (Safari):** open the link, tap **Share**, choose **Add to Home Screen**, and keep **Open as Web App** on.
-- **Computer (Chrome or Edge):** select **Install app** at the top of Niusha, or the install icon in the address bar.
+- **Computer (Chrome or Edge):** select **Install app** in Niusha’s **Settings**, or the install icon in the address bar.
 
 Open the installed app once while online and select **Download offline models**. After that, captions and spoken replies work without internet.
 
@@ -77,7 +78,7 @@ Open the loopback address printed by Wrangler. Vue 3.5.46 and the Vazirmatn font
 - Browser speech uses the browser's recognition service for captions. If there is no browser voice for the reply language, Niusha uses Tiny-Ava for replies after the offline models are downloaded. The caption mode stays on Browser speech. Reply editing works while the download is pending.
 - **Offline speech** is the default for new profiles. Select **Download offline models** once in the speech mode panel while connected. Niusha stores the pinned Shenava Rizeh v1.6 Persian caption model, voice activity detector, Tiny-Ava v2 Persian and English voices, and both runtimes in the current browser. Both speech tools reuse the saved files. If this browser has a v1.5 download, Niusha automatically downloads v1.6 when you open the updated app. Offline captions become available once the download finishes and Niusha removes the v1.5 files. An interrupted download resumes with the files that are still missing. Optional rewrites use Gemini only when requested.
 - Gemini speech sends microphone audio directly from the browser to Gemini Live using a single-use token from the Worker. A selected language biases recognition. Auto detect is available in Gemini mode and displays the detected language when Gemini reports it.
-- **Read now** reads the current reply on demand. Live speech reads at sentence punctuation, after an adaptive typing pause of 1.8–4.5 seconds, or at the next space once the pending text reaches 180 Unicode characters. It reads up to 180 characters at a time and leaves the remainder pending, preferring a word boundary. The shared playback queue reads one chunk at a time. The conversation view shows completed captions and fully played reply chunks in order, labeled by speaker.
+- **Read aloud** reads the current reply on demand while the conversation is paused. During a conversation, automatic reading starts at sentence punctuation, after an adaptive typing pause of 1.8–4.5 seconds, or at the next space once the pending text reaches 180 Unicode characters. That limit is applied at a word boundary when possible. The shared playback queue reads one chunk at a time. The conversation view shows completed captions and fully played reply chunks in order and labels spoken replies **You**.
 - Optional simplification and correction send only the selected text, up to 1,200 Unicode characters. The Worker uses the supplied Gemini key for the current request. The browser stores a non-extractable AES-GCM key and the encrypted API key together in IndexedDB. Scripts on the app origin can use that encryption key.
 - Use **Install app** to open Niusha from your home screen. On iPhone or iPad, use Safari’s **Add to Home Screen** with **Open as Web App**. Open the installed app online and finish **Download offline models** before using it offline.
 - On launch, Niusha fetches the app files from the server when reachable and falls back to its saved files offline. **Update** fetches the app files again and reloads after saving the current conversation. Model downloads, recovery data, and exported text files are kept.
@@ -95,7 +96,7 @@ Open the loopback address printed by Wrangler. Vue 3.5.46 and the Vazirmatn font
 
 These are capture strategies. Recognition accuracy and available languages depend on the browser's speech service.
 
-Select **Browser speech** and start live transcription. If captions stop, open **Browser speech diagnostics** below the captions and choose **Copy log** or **Download log**. Niusha keeps the most recent 1,000 events in the current page until it is reloaded or closed. The log includes recognition attempts, microphone events, result counts, errors, and restart timing. Enable **Include caption text** before reproducing a cutoff to capture new interim and final text in the export. Turning it off removes the captured text from the current log. Audio and credentials are excluded.
+Select **Browser speech** and start a conversation. If captions stop, open **Browser speech diagnostics** in **Settings** and choose **Copy log** or **Download log**. Niusha keeps the most recent 1,000 events in the current page until it is reloaded or closed. The log includes recognition attempts, microphone events, result counts, errors, and restart timing. Enable **Include caption text** before reproducing a cutoff to capture new interim and final text in the export. Turning it off removes the captured text from the current log. Audio and credentials are excluded.
 
 For a live developer console trace, open Niusha with `?debugSpeech=1`, enable **Preserve log** in the console, and filter for `Niusha Web Speech`.
 
