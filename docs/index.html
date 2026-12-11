@@ -78,10 +78,10 @@
           </div>
         </div>
         <div class="header-actions">
-          <select v-model="locale" class="button language-select" :aria-label="t('interface')">
-            <option value="en" lang="en">English</option>
-            <option value="fa" lang="fa">فارسی</option>
-          </select>
+          <button type="button" class="button" :lang="locale === 'fa' ? 'en' : 'fa'" :dir="locale === 'fa' ? 'ltr' : 'rtl'"
+            @click="locale = locale === 'fa' ? 'en' : 'fa'">
+            {{ locale === 'fa' ? 'English' : 'فارسی' }}
+          </button>
           <button type="button" class="button settings-button" @click="settingsDialog.showModal()">
             <span class="gear" aria-hidden="true">⚙︎</span>{{ t('settings') }}
           </button>
@@ -293,10 +293,6 @@
           <p v-if="mode === 'browser' && androidSpeech" class="quiet">{{ t('androidSpeechHint') }}</p>
         </fieldset>
         <div class="settings-preferences">
-          <label class="field">
-            <span>{{ t('interface') }}</span>
-            <select v-model="locale"><option value="fa" lang="fa">فارسی</option><option value="en" lang="en">English</option></select>
-          </label>
           <label class="field">
             <span>{{ t('spokenLanguage') }}</span>
             <select v-model="spoken" :disabled="mode === 'shenava'">

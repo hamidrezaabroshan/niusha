@@ -98,7 +98,6 @@ h1, h2, p { margin: 0; }
 .brand-wordmark h1 { font-size: 2.15rem; font-weight: 870; line-height: 1.2; color: var(--strong); }
 .brand-wordmark p { margin-block-start: 5px; color: var(--muted); font-size: .95rem; line-height: 1.5; }
 .header-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
-.language-select { padding-inline: 8px; text-align: start; }
 .brand-mark {
   display: inline-block; position: relative; flex: none; inline-size: 56px; block-size: 56px;
   border-radius: 17px; background: linear-gradient(145deg, #75518f, #412b55); direction: ltr;
