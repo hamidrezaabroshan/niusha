@@ -19,13 +19,12 @@
   <link rel="icon" type="image/png" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <title>نیوشا · دستیار ناشنوایان</title>
-  <meta name="description" content="وقتی مترجم زبان اشاره در دسترس نیست، نیوشا به افراد ناشنوا، کم‌شنوا و شنوا کمک می‌کند با هم گفت‌وگو کنند. نیوشا حرف‌های طرف مقابل را می‌نویسد و پاسخ شما را بلند می‌خواند.">
-  <meta name="keywords" content="دستیار ناشنوایان, ناشنوا, کم‌شنوا, تبدیل گفتار به متن, تبدیل متن به گفتار, گفتار فارسی, deaf, hard of hearing, speech to text, text to speech, Persian">
+  <meta name="description" content="نیوشا به افراد ناشنوا و کم‌شنوا کمک می‌کند با افراد شنوا گفت‌وگو کنند. گفتار فارسی را به زیرنویس زنده تبدیل می‌کند و پاسخ‌های تایپ‌شده را بلند می‌خواند.">
   <link rel="canonical" href="https://hamidrezaabroshan.github.io/niusha/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Niusha · نیوشا">
   <meta property="og:title" content="نیوشا · دستیار ناشنوایان">
-  <meta property="og:description" content="وقتی مترجم زبان اشاره در دسترس نیست، نیوشا به افراد ناشنوا، کم‌شنوا و شنوا کمک می‌کند با هم گفت‌وگو کنند.">
+  <meta property="og:description" content="نیوشا به افراد ناشنوا و کم‌شنوا کمک می‌کند با افراد شنوا گفت‌وگو کنند. گفتار فارسی را به زیرنویس زنده تبدیل می‌کند و پاسخ‌های تایپ‌شده را بلند می‌خواند.">
   <meta property="og:url" content="https://hamidrezaabroshan.github.io/niusha/">
   <meta property="og:locale" content="fa_IR">
   <meta property="og:locale:alternate" content="en_US">
@@ -35,7 +34,7 @@
   <meta property="og:image:alt" content="نشان نیوشا">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="نیوشا · دستیار ناشنوایان">
-  <meta name="twitter:description" content="When a sign language interpreter is unavailable, Niusha helps Deaf and hard-of-hearing people talk with hearing people.">
+  <meta name="twitter:description" content="نیوشا به افراد ناشنوا و کم‌شنوا کمک می‌کند با افراد شنوا گفت‌وگو کنند. گفتار فارسی را به زیرنویس زنده تبدیل می‌کند و پاسخ‌های تایپ‌شده را بلند می‌خواند.">
   <meta name="twitter:image" content="https://hamidrezaabroshan.github.io/niusha/icon-512.png">
   <script type="application/ld+json">
   {
@@ -59,7 +58,13 @@
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <div id="app"><p class="loading" role="status">در حال بارگذاری نیوشا…</p></div>
+  <div id="app">
+    <main class="shell loading">
+      <h1>نیوشا · دستیار ناشنوایان</h1>
+      <p class="hint">نیوشا به افراد ناشنوا و کم‌شنوا کمک می‌کند با افراد شنوا گفت‌وگو کنند. گفتار فارسی را به زیرنویس زنده تبدیل می‌کند و پاسخ‌های تایپ‌شده را بلند می‌خواند.</p>
+      <p class="quiet hint" lang="en" dir="ltr">Niusha displays live Persian captions and reads typed replies aloud so Deaf and hard-of-hearing people can talk with hearing people.</p>
+    </main>
+  </div>
   <noscript>برای استفاده از نیوشا، جاوااسکریپت را فعال کنید.</noscript>
   <template id="interface">
     <a class="skip-link" href="#reply-editor">{{ t('skipToReply') }}</a>

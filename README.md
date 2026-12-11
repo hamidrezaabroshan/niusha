@@ -113,6 +113,10 @@ Shenava captions run from the static HTTPS Pages site with the same `main` and `
 
 [GitHub Pages publishing](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/) · [Gemini regions](https://aistudio.google.com/docs/available-regions) · [Gemini Live transcription](https://aistudio.google.com/docs/live-api/live-transcribe)
 
+## Search indexing
+
+After publishing, verify that [Niusha’s homepage](https://hamidrezaabroshan.github.io/niusha/) and [sitemap](https://hamidrezaabroshan.github.io/niusha/sitemap.xml) are publicly accessible. Add the homepage URL as a URL-prefix property in [Google Search Console](https://search.google.com/search-console), verify ownership, and submit `sitemap.xml`. Use URL Inspection to request indexing of the homepage. Submit the same sitemap in [Bing Webmaster Tools](https://www.bing.com/webmasters/) after verifying the site there.
+
 ## License
 
 Niusha is released under the [MIT License](LICENSE). Vue and the Vazirmatn font in `docs/vendor/` keep their own licenses, included beside them. The offline speech models and runtimes downloaded in the browser are covered by their publishers' licenses.
