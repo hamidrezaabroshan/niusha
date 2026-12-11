@@ -20,11 +20,18 @@ function knownLanguage(language) {
   return Object.hasOwn(LANGUAGES, language) ? language : DEFAULT_LANGUAGE;
 }
 
+function interfaceLanguage(savedLocale) {
+  if (savedLocale === 'en' || savedLocale === 'fa') return savedLocale;
+  const iranTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Tehran';
+  const persianBrowser = /^fa(?:-|$)/i.test(navigator.language);
+  return iranTimeZone || persianBrowser ? 'fa' : 'en';
+}
+
 createApp({
   template: '#interface',
   setup() {
     const settings = loadSettings();
-    const locale = ref(settings.locale === 'en' ? 'en' : 'fa');
+    const locale = ref(interfaceLanguage(settings.locale));
     const theme = ref(['light', 'dark'].includes(settings.theme) ? settings.theme : 'system');
     const speechModes = ['shenava', 'browser', 'gemini'];
     const mode = ref(speechModes.includes(settings.mode) ? settings.mode : 'shenava');

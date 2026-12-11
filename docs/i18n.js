@@ -111,8 +111,8 @@ export const messages = {
     filesDownloaded: '{done} از {total} فایل دانلود شد',
   },
   en: {
-    name: 'Niusha', skipToReply: 'Skip to your reply', appTitle: 'Conversation assistant', interface: 'Interface language', settings: 'Settings',
-    appPurpose: 'When a sign language interpreter is unavailable, Niusha helps Deaf and hard-of-hearing people talk with hearing people.',
+    name: 'Niusha', skipToReply: 'Skip to your reply', appTitle: 'Live captions and spoken replies', interface: 'Interface language', settings: 'Settings',
+    appPurpose: 'Live Persian captions and spoken replies help Deaf and hard-of-hearing people talk with hearing people.',
     startConversation: 'Start conversation', pauseConversation: 'Pause conversation',
     conversationHelp: 'Starting turns on the microphone. Niusha reads new text after a sentence or a pause in typing.',
     speakingNow: 'Speaking now', soundDetected: 'Sound detected', you: 'You', showReply: 'Show my reply',

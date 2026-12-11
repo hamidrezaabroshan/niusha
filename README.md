@@ -59,7 +59,7 @@ Open the installed app once while online and select **Download offline models**.
 
 ## About
 
-Niusha helps a Deaf or hard-of-hearing person read live captions and type a reply for the app to read aloud. The interface, captions, reply voice, and on-screen keyboard default to Persian. English is available for each. Listening, live speech, and both Gemini text rewrites start off on a fresh profile.
+Niusha helps a Deaf or hard-of-hearing person read live captions and type a reply for the app to read aloud. The interface starts in Persian when your browser language is Persian or your device uses the Tehran time zone, and in English otherwise. Choose English or فارسی at the top of the app to save your preference in this browser. Captions, the reply voice, and the on-screen keyboard initially use Persian. Listening, live speech, and both Gemini text rewrites start off on a fresh profile.
 
 ## Local development
 
