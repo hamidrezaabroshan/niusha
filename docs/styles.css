@@ -95,7 +95,7 @@ h1, h2, p { margin: 0; }
   gap: 12px; padding-block: 16px;
 }
 .brand { display: flex; align-items: center; gap: 12px; min-inline-size: 0; }
-.brand-wordmark h1 { font-size: 2.15rem; font-weight: 870; line-height: 1.05; color: var(--strong); }
+.brand-wordmark h1 { font-size: 2.15rem; font-weight: 870; line-height: 1.2; color: var(--strong); }
 .brand-wordmark p { margin-block-start: 5px; color: var(--muted); font-size: .95rem; line-height: 1.5; }
 .settings-button { flex-shrink: 0; }
 .brand-mark {
@@ -328,7 +328,7 @@ dialog::backdrop { background: var(--backdrop); }
   .brand { display: contents; }
   .brand .brand-mark { display: none; }
   .brand-wordmark { display: contents; }
-  .brand-wordmark h1 { align-self: center; }
+  .brand-wordmark h1 { align-self: center; font-size: clamp(1.4rem, 5.6vw, 2rem); }
   .brand-wordmark p { grid-row: 2; grid-column: 1 / -1; margin: 0; }
   .settings-button { grid-row: 1; grid-column: 2; }
   .session-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -340,15 +340,14 @@ dialog::backdrop { background: var(--backdrop); }
   .conversation { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .panel { border-radius: 18px; }
   .panel-icon { inline-size: 36px; block-size: 36px; border-radius: 11px; }
-  .caption-log { block-size: clamp(76px, 14dvh, 132px); }
+  .caption-log { block-size: clamp(66px, 12dvh, 120px); }
   .caption-log:not(:has(.empty)) { block-size: clamp(104px, 23dvh, 200px); }
   textarea { min-block-size: 106px; }
 }
 @media (max-width: 390px) {
   .shell { width: calc(100% - 20px); }
-  .header-inner { gap: 7px; }
+  .header-inner { gap: 7px; padding-block: 12px; }
   .brand { gap: 8px; }
-  .brand-wordmark h1 { font-size: 1.85rem; }
   .brand-wordmark p { font-size: .9rem; }
   .settings-button { padding-inline: 8px; }
   .panel { gap: 9px; padding: 12px; }

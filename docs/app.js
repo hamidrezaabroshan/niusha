@@ -288,7 +288,7 @@ createApp({
     watch(locale, value => {
       document.documentElement.lang = value;
       document.documentElement.dir = value === 'fa' ? 'rtl' : 'ltr';
-      document.title = `${t('name')} · ${t('tagline')}`;
+      document.title = `${t('name')} · ${t('appTitle')}`;
     }, { immediate: true });
     // The inline script in index.html applies the same theme before the first paint.
     const systemDark = matchMedia('(prefers-color-scheme: dark)');
