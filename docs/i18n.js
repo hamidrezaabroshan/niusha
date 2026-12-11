@@ -1,7 +1,7 @@
 export const messages = {
   fa: {
-    name: 'نیوشا', skipToReply: 'رفتن به نوشتن پاسخ', appTitle: 'دستیار ناشنوایان', interface: 'زبانِ برنامه', settings: 'تنظیمات',
-    appPurpose: 'وقتی مترجم زبان اشاره در دسترس نیست، نیوشا به افراد ناشنوا، کم‌شنوا و شنوا کمک می‌کند با هم گفت‌وگو کنند.',
+    name: 'نیوشا', skipToReply: 'رفتن به نوشتن پاسخ', appTitle: 'دستیار ناشنوایان و کم‌شنوایان', interface: 'زبانِ برنامه', settings: 'تنظیمات',
+    appPurpose: 'دستیار گفت‌وگوی حضوری برای افراد ناشنوا و کم‌شنوا. حرف‌های طرف مقابل را بخوانید و پاسخ‌تان را تایپ کنید تا نیوشا آن را بلند بخواند.',
     startConversation: 'شروع گفت‌وگو', pauseConversation: 'توقف گفت‌وگو',
     conversationHelp: 'با زدن «شروع گفت‌وگو»، میکروفون روشن می‌شود و نیوشا پاسخ‌های تازه‌تان را بلند می‌خواند.',
     speakingNow: 'در حال صحبت', soundDetected: 'صدا دریافت می‌شود', you: 'شما', showReply: 'نمایش پاسخ',
@@ -111,8 +111,8 @@ export const messages = {
     filesDownloaded: '{done} از {total} فایل دانلود شد',
   },
   en: {
-    name: 'Niusha', skipToReply: 'Skip to your reply', appTitle: 'Live captions and spoken replies', interface: 'Interface language', settings: 'Settings',
-    appPurpose: 'Live Persian captions and spoken replies help Deaf and hard-of-hearing people talk with hearing people.',
+    name: 'Niusha', skipToReply: 'Skip to your reply', appTitle: 'Communication app for Deaf and hard-of-hearing people', interface: 'Interface language', settings: 'Settings',
+    appPurpose: 'A conversation assistant for Deaf and hard-of-hearing people. Read what the other person says and type a reply to be read aloud.',
     startConversation: 'Start conversation', pauseConversation: 'Pause conversation',
     conversationHelp: 'Starting turns on the microphone. Niusha reads new text after a sentence or a pause in typing.',
     speakingNow: 'Speaking now', soundDetected: 'Sound detected', you: 'You', showReply: 'Show my reply',

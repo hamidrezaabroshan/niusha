@@ -1,10 +1,10 @@
 # Niusha · نیوشا
 
-**[Open Niusha](https://hamidrezaabroshan.github.io/niusha/)** · Live captions and spoken replies so Deaf or hard-of-hearing people can talk with hearing people.
+**[Open Niusha](https://hamidrezaabroshan.github.io/niusha/)** · A communication app for Deaf and hard-of-hearing people. Read what the other person says and type a reply to be read aloud.
 
 <div dir="rtl">
 
-وقتی مترجم زبان اشاره در دسترس نیست، نیوشا به افراد ناشنوا، کم‌شنوا و شنوا کمک می‌کند با هم گفت‌وگو کنند. طرف مقابل صحبت می‌کند و نیوشا حرف‌هایش را می‌نویسد. شما پاسختان را می‌نویسید و نیوشا آن را بلند می‌خواند. پس از یک بار دانلود، نیوشا بدون اینترنت حرف‌های فارسی را می‌نویسد و پاسخ‌های فارسی یا انگلیسی را می‌خواند.
+نیوشا دستیار ناشنوایان و کم‌شنوایان برای گفت‌وگوی حضوری با افراد شنواست. با تبدیل گفتار به متن، حرف‌های طرف مقابل را می‌خوانید و پاسخ‌تان را تایپ می‌کنید تا نیوشا آن را بلند بخواند. وقتی مترجم زبان اشاره در دسترس نیست، تایپ صوتی حرف‌های طرف مقابل می‌تواند به گفت‌وگو کمک کند. پس از یک بار دانلود، تبدیل گفتار فارسی به متن و خواندن پاسخ‌های فارسی یا انگلیسی بدون اینترنت هم کار می‌کند.
 
 </div>
 
