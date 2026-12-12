@@ -7,7 +7,7 @@ import { shenavaCaptions } from './shenava.js';
 const { ref, watch } = globalThis.Vue;
 const BROWSER_LOG_LIMIT = 1000;
 
-export function useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode, isReading }) {
+export function useCaptions({ mode, spoken, androidContinuous, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode, isReading }) {
   const listening = ref('micOff');
   const listeningError = ref('');
   const listeningNotice = ref('');
@@ -143,7 +143,7 @@ export function useCaptions({ mode, spoken, offlineStatus, offlineBlocked, keySa
           ...callbacks,
           diagnostic: recordBrowserDiagnostic,
           includeCaptionText: () => includeBrowserLogText.value,
-        }, session.signal);
+        }, session.signal, androidContinuous.value);
         if (listeningSession === session) finishCaptions = finish;
       } else if (mode.value === 'shenava') {
         const finish = await shenavaCaptions(callbacks, session.signal);

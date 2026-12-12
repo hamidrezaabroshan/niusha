@@ -89,12 +89,14 @@ Open the loopback address printed by Wrangler. Vue 3.5.46 and the Vazirmatn font
 | Browser and operating system | Caption capture |
 | --- | --- |
 | Chrome 135+ on Windows, macOS, Linux, and ChromeOS | Uses an explicit microphone track when Chrome identifies itself through browser hints. Other desktop Chrome builds use the browser's default input. [MDN start()](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/start) |
-| Chrome and other browsers exposing recognition on Android | Uses one utterance per recognizer and restarts after silence. Availability depends on the device's recognition service. [Chromium Android implementation](https://chromium.googlesource.com/chromium/src/+/main/content/public/android/java/src/org/chromium/content/browser/SpeechRecognitionImpl.java) |
+| Android | Chrome 157+ identified through browser hints requests [continuous recognition with interim words](https://github.com/chromium/chromium/commit/becd144e644325b46da9c56b0bb23e95fd36eb8c). Older and unidentified browsers use one utterance per session. |
 | Safari on macOS and iOS/iPadOS | Uses the browser's microphone input. On iOS/iPadOS, each recognizer handles one utterance. Siri and system settings can affect availability. [WebKit](https://webkit.org/blog/11648/new-webkit-features-in-safari-14-1/) |
 | Edge on Windows and macOS | Uses Edge's default microphone path. Microsoft documents an enterprise policy that can disable recognition. [Microsoft Learn](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/speechrecognitionenabled) |
 | Other browsers, including browsers on iOS/iPadOS | Uses recognition when the browser exposes it. Service availability is checked through the result of starting the recognizer. An unavailable service leaves the reply editor and other speech modes available. |
 
 These are capture strategies. Recognition accuracy and available languages depend on the browser's speech service.
+
+On Android, pause the conversation to change **Try continuous listening to reduce beeps and gaps** in **Settings**. If Chrome detects speech but returns no words for 12 seconds, Niusha falls back to one utterance at a time for the rest of that conversation session. Android can play a tone and miss speech during restarts. For Persian, **Offline speech** avoids Android recognition restarts.
 
 Select **Browser speech** and start a conversation. If captions stop, open **Browser speech diagnostics** in **Settings** and choose **Copy log** or **Download log**. Niusha keeps the most recent 1,000 events in the current page until it is reloaded or closed. The log includes recognition attempts, microphone events, result counts, errors, and restart timing. Enable **Include caption text** before reproducing a cutoff to capture new interim and final text in the export. Turning it off removes the captured text from the current log. Audio and credentials are excluded.
 

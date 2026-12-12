@@ -11,7 +11,7 @@ const QUICK_END_MS = 1000;
 const QUICK_END_LIMIT = 6;
 const RECONNECT_DELAY_MAX_MS = 4000;
 
-export async function browserCaptions(language, callbacks, signal) {
+export async function browserCaptions(language, callbacks, signal, androidContinuous = true) {
   const debug = new URLSearchParams(globalThis.location?.search).get('debugSpeech') === '1';
   const openedAt = performance.now();
   let attempt = 0;
@@ -43,7 +43,8 @@ export async function browserCaptions(language, callbacks, signal) {
   let everCaptured = false;
   let lastAudioEnd;
   const profile = browserRecognitionProfile();
-  const { continuous } = profile;
+  const android = profile.os === 'android';
+  let continuous = profile.continuous && (!android || androidContinuous);
   let microphone;
   function releaseMicrophone() {
     for (const track of microphone?.getTracks() ?? []) track.stop();
@@ -105,6 +106,7 @@ export async function browserCaptions(language, callbacks, signal) {
     }
 
     const engine = recognition;
+    const androidFinals = android ? [] : undefined;
     // Completed or aborted recognizers can still dispatch events before the next attempt starts.
     let retired = false;
     let hasCaption = false;
@@ -163,6 +165,13 @@ export async function browserCaptions(language, callbacks, signal) {
       captionTimer = setTimeout(() => {
         log?.('caption response timed out');
         showNoCaption();
+        if (android && continuous && !pending && !finishing && !signal.aborted) {
+          // Give the service a chance to deliver its last words before switching strategies.
+          continuous = false;
+          log?.('falling back to single utterances');
+          awaitEnd();
+          engine.stop();
+        }
       }, CAPTION_RESPONSE_TIMEOUT_MS);
     };
     engine.onspeechend = () => {
@@ -177,12 +186,20 @@ export async function browserCaptions(language, callbacks, signal) {
       if (!active || signal.aborted) return;
       // Some phone browsers restart or rewrite the result list; follow it rather than wait
       // for indexes that never arrive.
-      if (resultIndex < finalCount) finalCount = resultIndex;
+      if (resultIndex < finalCount) {
+        finalCount = resultIndex;
+        // Android can replay the completed prefix at index zero. A different phrase
+        // at the same index is still a new caption.
+        while (androidFinals && finalCount < androidFinals.length && results[finalCount]?.isFinal
+          && androidFinals[finalCount] === results[finalCount][0]?.transcript?.trim()) finalCount++;
+        if (androidFinals) androidFinals.length = finalCount;
+      }
       const previousFinalCount = finalCount;
       const finalTexts = callbacks.includeCaptionText?.() ? [] : undefined;
       let emptyFinals = 0;
       while (finalCount < results.length && results[finalCount].isFinal) {
         const text = results[finalCount++][0]?.transcript ?? '';
+        androidFinals?.push(text.trim());
         if (!text.trim()) {
           emptyFinals++;
           continue;
@@ -196,8 +213,10 @@ export async function browserCaptions(language, callbacks, signal) {
         const text = results[index][0]?.transcript.trim();
         if (text) interim.push(text);
       }
-      pending = interim.join(' ').trim();
       const newFinals = finalCount - previousFinalCount;
+      // Some services send a blank final instead of the last visible partial.
+      if (android && emptyFinals && newFinals === emptyFinals && pending) flush();
+      pending = interim.join(' ').trim();
       if (pending || newFinals > emptyFinals) {
         clearTimeout(captionTimer);
         failures = 0;
@@ -218,6 +237,11 @@ export async function browserCaptions(language, callbacks, signal) {
       log?.('error', { code: error, finishing, closed: signal.aborted });
       if (signal.aborted || finishing) return;
       if (error === 'no-speech') return awaitEnd();
+      // Android also reports a busy recognizer as audio-capture during handoff.
+      if (android && error === 'audio-capture' && everCaptured && !captureStarted && failures < 3) {
+        retryDelay = 250 * 2 ** failures++;
+        return awaitEnd();
+      }
       if (error === 'network' || error === 'aborted') {
         if (!profile.retryServiceErrors || failures >= 3) {
           callbacks.error(error === 'network' ? 'recognition_network' : 'recognition_failed');
@@ -253,8 +277,7 @@ export async function browserCaptions(language, callbacks, signal) {
       }
       acceptLateFinal = noCaption;
       if (acceptLateFinal) lateTurn = callbacks.reserveFinal?.();
-      // Silence and empty sessions are normal on Android, where each recognizer hears one
-      // utterance. Keep listening, but slow down when recognizers keep ending at once.
+      // Silence can end an Android session. Slow down only on repeated quick endings.
       const quick = noCaption && Date.now() - startedAt < QUICK_END_MS;
       quickEnds = quick ? quickEnds + 1 : 0;
       if (quickEnds > QUICK_END_LIMIT) {
@@ -311,7 +334,7 @@ export async function browserCaptions(language, callbacks, signal) {
     finalCount = 0;
     captureStarted = false;
     attempt++;
-    log?.('start requested', { visibility: globalThis.document?.visibilityState });
+    log?.('start requested', { continuous, visibility: globalThis.document?.visibilityState });
     try {
       configure();
       if (audioTrack) recognition.start(audioTrack);

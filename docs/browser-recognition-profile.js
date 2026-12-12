@@ -18,14 +18,17 @@ export function browserRecognitionProfile(navigator = globalThis.navigator) {
     : /Firefox\/|FxiOS\//i.test(agent) ? 'firefox'
     : chrome || /CriOS\//i.test(agent) ? 'chrome'
     : /Version\/.*Safari\//i.test(agent) ? 'safari' : 'other';
-  const continuous = os !== 'android' && os !== 'ios' && !hints?.mobile;
+  const chromeVersion = Number.parseInt(chrome?.version, 10);
+  // Chrome 157 added segmented Android sessions and fixed partial result handling.
+  const continuous = os === 'android' ? family === 'chrome' && chromeVersion >= 157
+    : os !== 'ios' && !hints?.mobile;
 
   return {
     os,
     family,
     continuous,
     // Keep the explicit live track on the desktop Chrome versions using this capture path.
-    useAudioTrack: continuous && family === 'chrome' && Number.parseInt(chrome?.version, 10) >= 135
+    useAudioTrack: os !== 'android' && continuous && family === 'chrome' && chromeVersion >= 135
       && Boolean(navigator?.mediaDevices?.getUserMedia),
     retryServiceErrors: os !== 'android',
     serviceError: os === 'ios' ? 'recognition_ios'

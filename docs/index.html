@@ -290,7 +290,13 @@
             <span class="mode-radio" aria-hidden="true"></span>
             <span><strong>{{ t(choice) }}</strong><small :id="'mode-info-' + choice">{{ t(choice + 'Info') }}</small></span>
           </button>
-          <p v-if="mode === 'browser' && androidSpeech" class="quiet">{{ t('androidSpeechHint') }}</p>
+          <template v-if="mode === 'browser' && androidSpeech">
+            <label v-if="supportsContinuous" class="check-row">
+              <input type="checkbox" v-model="androidContinuous" :disabled="listening !== 'micOff'">
+              {{ t('androidContinuous') }}
+            </label>
+            <p class="quiet">{{ t('androidSpeechHint') }}</p>
+          </template>
         </fieldset>
         <div class="settings-preferences">
           <label class="field">

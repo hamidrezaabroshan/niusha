@@ -31,6 +31,8 @@ createApp({
   template: '#interface',
   setup() {
     const settings = loadSettings();
+    const profile = browserRecognitionProfile();
+    const androidContinuous = ref(settings.androidContinuous !== false);
     const locale = ref(interfaceLanguage(settings.locale));
     const theme = ref(['light', 'dark'].includes(settings.theme) ? settings.theme : 'system');
     const speechModes = ['shenava', 'browser', 'gemini'];
@@ -135,7 +137,7 @@ createApp({
       listening, listeningError, listeningNotice, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
       inputActivity, clearActivity, stopListening, exportBrowserLog, toggleListening,
     } = useCaptions({
-      mode, spoken, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode,
+      mode, spoken, androidContinuous, offlineStatus, offlineBlocked, keySaved, addTurn, reserveTurn, errorCode,
       isReading: () => voiceStatus.value === 'reading',
     });
     watch(interim, text => { if (text) scrollTranscript(); });
@@ -249,6 +251,7 @@ createApp({
           locale: locale.value, theme: theme.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
           replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, faceToFace: faceToFace.value, captionSize: captionSize.value,
           voices: { ...voiceChoices },
+          androidContinuous: androidContinuous.value,
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
         });
         settingsError.value = '';
@@ -331,7 +334,7 @@ createApp({
       conversationButton.value?.focus({ preventScroll: true });
     });
     watch(replyMode, stopLiveSpeech, { flush: 'sync' });
-    watch([locale, theme, mode, spoken, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
+    watch([locale, theme, mode, spoken, androidContinuous, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
     watch(voiceChoices, savePreferences, { deep: true });
 
     onMounted(async () => {
@@ -369,7 +372,8 @@ createApp({
       installDialog, appInstalled, refreshStatus, installApp, fullRefresh,
       offlineStatus, offlineStatusLabel, updatingOfflineModel, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
       speechError, browserReplyFallback, replyOfflineBlocked, browserRecognitionAvailable: Boolean(Recognition),
-      androidSpeech: browserRecognitionProfile().os === 'android', readingActive, speakingText, canReadManually, liveSpeech,
+      androidSpeech: profile.os === 'android', supportsContinuous: profile.continuous, androidContinuous,
+      readingActive, speakingText, canReadManually, liveSpeech,
       hasBrowserLog, browserLogStatus, includeBrowserLogText, exportBrowserLog,
       settingsError, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope,
       saving, canPickFile, canExport, keyInput, keySaved,

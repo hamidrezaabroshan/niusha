@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-// Android Chrome hears one utterance per recognizer. These tests drive a fake recognizer
-// through the session endings a phone produces and check that listening stays on.
+// Simulate both segmented Chrome sessions and single-utterance Android recognizers.
 test('Android browser captions reconnect across silence, late finals and repeated failures', async t => {
   let engine;
   let attempts = 0;
@@ -22,7 +21,7 @@ test('Android browser captions reconnect across silence, late finals and repeate
   const final = transcript => ({ 0: { transcript }, isFinal: true });
   const interim = transcript => ({ 0: { transcript }, isFinal: false });
 
-  function open(browserCaptions, overrides = {}) {
+  function open(browserCaptions, overrides = {}, androidContinuous = true) {
     const session = new AbortController();
     const state = { session, captions: [], statuses: [], ended: [], errors: [], notices: [], events: [] };
     const finish = browserCaptions('fa-IR', {
@@ -35,7 +34,7 @@ test('Android browser captions reconnect across silence, late finals and repeate
       ended(notice) { state.ended.push(notice); session.abort(); },
       error(code) { state.errors.push(code); session.abort(); },
       ...overrides,
-    }, session.signal);
+    }, session.signal, androidContinuous);
     return { state, finish };
   }
 
@@ -194,6 +193,114 @@ test('Android browser captions reconnect across silence, late finals and repeate
       const { delayMs, quickEnds } = next.state.events.filter(([event]) => event === 'restart scheduled').at(-1)[1];
       assert.deepEqual({ delayMs, quickEnds }, { delayMs: 0, quickEnds: 0 });
       next.state.session.abort();
+    });
+
+    await t.test('Chrome 157 streams several phrases without restarting and recovers from a stall', async () => {
+      navigator.userAgentData = { platform: 'Android', mobile: true,
+        brands: [{ brand: 'Google Chrome', version: '157' }] };
+      try {
+        const partials = [];
+        const { state, finish } = open(browserCaptions, { interim: text => partials.push(text) });
+        const stop = await finish;
+        const first = attempts;
+        assert.equal(engine.continuous, true);
+        assert.equal(engine.interimResults, true);
+        engine.onaudiostart();
+        engine.onspeechstart();
+        engine.onresult({ resultIndex: 0, results: [interim('سلام')] });
+        const greeting = final('سلام دوست من');
+        engine.onresult({ resultIndex: 0, results: [greeting] });
+        engine.onspeechend();
+        t.mock.timers.tick(15000);
+        engine.onspeechstart();
+        engine.onresult({ resultIndex: 1, results: [greeting, interim('حالت')] });
+        assert.equal(partials.at(-1), 'حالت');
+        engine.onresult({ resultIndex: 1, results: [greeting, final('حالت چطوره؟')] });
+        assert.deepEqual(state.captions, ['سلام دوست من', 'حالت چطوره؟']);
+        assert.equal(attempts, first);
+        engine.onspeechstart();
+        t.mock.timers.tick(12000);
+        engine.onend();
+        t.mock.timers.tick(0);
+        assert.equal(attempts, first + 1);
+        assert.equal(engine.continuous, false);
+        engine.onaudiostart();
+        engine.onresult({ resultIndex: 0, results: [final('خوبم')] });
+        assert.equal(state.captions.at(-1), 'خوبم');
+        stop();
+        engine.onend();
+        t.mock.timers.tick(15000);
+        assert.equal(attempts, first + 1);
+        const manual = open(browserCaptions, {}, false);
+        await manual.finish;
+        assert.equal(engine.continuous, false);
+        assert.equal(engine.interimResults, true);
+        manual.state.session.abort();
+      } finally {
+        delete navigator.userAgentData;
+      }
+    });
+
+    await t.test('a busy microphone on restart recovers, with bounded retries', async () => {
+      const { state, finish } = open(browserCaptions);
+      await finish;
+      engine.onaudiostart();
+      engine.onresult({ resultIndex: 0, results: [final('سلام')] });
+      engine.onend();
+      t.mock.timers.tick(0);
+      function busy() {
+        engine.onerror({ error: 'audio-capture' });
+        engine.onend();
+      }
+      function retry(delay) {
+        const before = attempts;
+        busy();
+        assert.deepEqual(state.errors, []);
+        t.mock.timers.tick(delay - 1);
+        assert.equal(attempts, before);
+        t.mock.timers.tick(1);
+        assert.equal(attempts, before + 1);
+      }
+      retry(250);
+      engine.onaudiostart();
+      engine.onresult({ resultIndex: 0, results: [final('خوبی؟')] });
+      assert.deepEqual(state.captions, ['سلام', 'خوبی؟']);
+      engine.onend();
+      t.mock.timers.tick(0);
+      retry(250);
+      retry(500);
+      retry(1000);
+      const before = attempts;
+      busy();
+      assert.deepEqual(state.errors, ['mic_missing']);
+      t.mock.timers.tick(5000);
+      assert.equal(attempts, before);
+    });
+
+    await t.test('initial capture failure and permission denial stop immediately', async () => {
+      for (const [error, code] of [['audio-capture', 'mic_missing'], ['not-allowed', 'mic_permission']]) {
+        const { state, finish } = open(browserCaptions);
+        await finish;
+        engine.onerror({ error });
+        assert.deepEqual(state.errors, [code]);
+      }
+    });
+
+    await t.test('replayed finals stay unique within an attempt and empty finals keep the last words', async () => {
+      const { state, finish } = open(browserCaptions);
+      await finish;
+      engine.onaudiostart();
+      for (const text of ['سلام', 'سلام', 'خوبی؟']) {
+        engine.onresult({ resultIndex: 0, results: [final(text)] });
+      }
+      engine.onend();
+      t.mock.timers.tick(0);
+      engine.onaudiostart();
+      engine.onresult({ resultIndex: 0, results: [interim('خوبی؟')] });
+      engine.onresult({ resultIndex: 0, results: [final(' ')] });
+      engine.onend();
+      assert.deepEqual(state.captions, ['سلام', 'خوبی؟', 'خوبی؟']);
+      state.session.abort();
     });
 
     await t.test('Stop during reconnect cancels the pending restart', async () => {

@@ -21,7 +21,7 @@ test('only desktop Chrome uses the dedicated audio track', () => {
   const androidChrome158 = browserRecognitionProfile({
     mediaDevices, userAgentData: { brands: [{ brand: 'Google Chrome', version: '158' }], platform: 'Android', mobile: true },
   });
-  assert.equal(androidChrome158.continuous, false);
+  assert.equal(androidChrome158.continuous, true);
   assert.equal(androidChrome158.useAudioTrack, false);
   assert.equal(androidChrome158.retryServiceErrors, false);
   const edge = browserRecognitionProfile({
