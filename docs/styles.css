@@ -238,7 +238,7 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 .playback .button:disabled, .conversation-footer .button:disabled { border-color: var(--line); }
 .conversation-footer .button { margin-inline-end: auto; }
 
-.keyboard-toggle[aria-expanded="true"], .quick-replies[open] > summary { background: var(--mint); color: var(--accent); }
+.keyboard-toggle[aria-expanded="true"], .keyboard-rotate[aria-pressed="true"], .quick-replies[open] > summary { background: var(--mint); color: var(--accent); }
 .quick-replies { margin-inline-start: auto; position: relative; }
 .quick-replies summary { cursor: pointer; }
 .quick-replies summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
@@ -250,6 +250,7 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 .quick-reply-list { max-block-size: min(45dvh, 330px); overflow: auto; }
 .quick-reply-list .button { justify-content: flex-start; text-align: start; }
 .keyboard { display: grid; gap: 4px; padding: 5px; border-radius: 13px; background: var(--soft); border: 1px solid var(--line); }
+.keyboard.rotated { transform: rotate(180deg); }
 .key-row { display: flex; justify-content: center; gap: 4px; }
 .key {
   flex: 0 1 40px; min-inline-size: 0; min-block-size: 44px; border: 1px solid var(--control);
@@ -263,6 +264,12 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 .rewrite strong { color: var(--accent); font-size: .85rem; }
 .rewrite p { margin-block: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.face-controls {
+  display: flex; align-items: center; gap: 8px 14px; margin-block-end: 14px;
+}
+.face-controls .button { flex: none; }
+.face-controls .button[aria-pressed="true"] { background: var(--mint); color: var(--accent); }
+.face-controls p { max-inline-size: 68ch; line-height: 1.5; }
 .face-panel {
   margin-block-end: 16px; padding: 14px 20px; max-block-size: 34vh; overflow: auto; border-radius: 18px;
   border-block-start: 5px solid #f4b892; background: #392547; color: #fff; transform: rotate(180deg);
@@ -325,6 +332,8 @@ dialog::backdrop { background: var(--backdrop); }
   .keyboard { scroll-margin-block-end: 10px; }
   .session-bar.running:has(.setup-card) { position: static; }
   .conversation-button { flex: 1; padding-inline: 8px; min-block-size: 46px; }
+  .face-controls { align-items: flex-start; }
+  .face-controls p { font-size: .82rem; }
   .illustration { width: 92px; }
   .introduce { padding-inline: 7px; font-size: .84rem; }
   .empty { gap: 4px; padding: 0; }

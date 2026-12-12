@@ -43,6 +43,7 @@ createApp({
     const simplifyEnabled = ref(settings.simplifyEnabled === true);
     const correctEnabled = ref(settings.correctEnabled === true);
     const keyboardVisible = ref(settings.keyboardVisible === true);
+    const keyboardRotated = ref(false);
     const faceToFace = ref(settings.faceToFace === true);
     const captionSizes = ['normal', 'large', 'xlarge'];
     const captionSize = ref(captionSizes.includes(settings.captionSize) ? settings.captionSize : 'normal');
@@ -337,6 +338,9 @@ createApp({
     }
     systemDark.addEventListener('change', applyTheme);
     watch(theme, applyTheme, { immediate: true });
+    watch(faceToFace, enabled => {
+      if (!enabled) keyboardRotated.value = false;
+    });
     watch(keyboardVisible, async visible => {
       if (!visible) return;
       await nextTick();
@@ -397,7 +401,7 @@ createApp({
     });
 
     return {
-      t, locale, theme, mode, speechModes, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, alternativeKeys,
+      t, locale, theme, mode, speechModes, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, keyboardRotated, alternativeKeys,
       faceToFace, faceText, displayReply, showReplyDialog, quickReplies, addQuickReply,
       captionSizes, captionSize, newTurnsBelow, transcriptScrolled, showNewestTurns, voiceOptions, selectedVoice,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, draft, editor, transcriptLog, settingsDialog,

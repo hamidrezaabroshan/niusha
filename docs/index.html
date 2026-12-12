@@ -133,6 +133,11 @@
           </button>
         </div>
       </div>
+      <div class="face-controls">
+        <button type="button" class="button" :aria-pressed="faceToFace" aria-describedby="face-help"
+          @click="faceToFace = !faceToFace">{{ t('faceToFace') }}</button>
+        <p id="face-help" class="quiet">{{ t('faceHelp') }}</p>
+      </div>
       <div v-if="faceToFace" class="face-panel" :class="{ 'is-empty': !faceText }" aria-hidden="true">
         <p dir="auto">{{ faceText || t('faceEmpty') }}</p>
       </div>
@@ -270,6 +275,11 @@
               @click="keyboardVisible = !keyboardVisible">
               <span class="keyboard-icon" aria-hidden="true"></span>{{ t('keyboard') }}
             </button>
+            <button v-if="faceToFace && keyboardVisible" type="button" class="button keyboard-rotate"
+              :aria-pressed="keyboardRotated" aria-controls="keyboard" @mousedown.prevent
+              @click="keyboardRotated = !keyboardRotated">
+              {{ t('rotateKeyboard') }}
+            </button>
             <details class="quick-replies">
               <summary class="button"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7Z"/></svg>{{ t('quickReplyMenu') }}</summary>
               <div class="quick-reply-list" :lang="replyLanguage">
@@ -279,7 +289,7 @@
             </details>
           </div>
           <div v-show="keyboardVisible" class="keyboard-section">
-            <div id="keyboard" class="keyboard" dir="ltr"
+            <div id="keyboard" class="keyboard" :class="{ rotated: keyboardRotated }" dir="ltr"
               :lang="replyLanguage" role="group" :aria-label="t('keyboard')" @mousedown.prevent>
               <div v-for="(row, index) in keyboardRows" :key="index" class="key-row">
                 <button v-for="key in row" :key="key" type="button" class="key"
@@ -366,7 +376,6 @@
               <option v-for="size in captionSizes" :key="size" :value="size">{{ t({ normal: 'sizeNormal', large: 'sizeLarge', xlarge: 'sizeXLarge' }[size]) }}</option>
             </select>
           </label>
-          <label class="check-row"><input type="checkbox" v-model="faceToFace">{{ t('faceToFace') }}</label>
           <label class="field">
             <span>{{ t('theme') }}</span>
             <select v-model="theme">

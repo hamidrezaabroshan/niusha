@@ -3,7 +3,7 @@
 
 const start = new URL(self.registration.scope);
 // Increment for every app release. The previous shell stays intact if installation fails.
-const release = 14;
+const release = 15;
 const shellCache = 'niusha-shell-v' + release + '-' + start.href;
 const paths = [
   './', 'app.js', 'audio-player.js', 'browser-recognition-profile.js', 'browser-speech.js', 'captions.js', 'config.js', 'conversation.js',
