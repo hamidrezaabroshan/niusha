@@ -10,7 +10,7 @@ import { useKeyboard } from './keyboard.js';
 import { useReplySpeech } from './reply-speech.js';
 import { useRewrites } from './rewrites.js';
 import { tinyAvaVoices } from './tiny-ava.js';
-import { offerAppInstallation, refreshAppFiles } from './pwa.js';
+import { offerAppInstallation, monitorAppUpdates } from './pwa.js';
 import { loadSettings, saveSettings } from './storage.js';
 
 const { computed, createApp, nextTick, onMounted, reactive, ref, shallowRef, watch } = globalThis.Vue;
@@ -65,7 +65,18 @@ createApp({
     const conversationButton = ref(null);
     const installDialog = ref(null);
     const appInstalled = ref(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
-    const refreshStatus = ref('');
+    const shellStatus = ref('shellSaving');
+    const cardText = ref('');
+    const rotated = ref(false);
+    function showCard(text) {
+      cardText.value = text;
+      rotated.value = false;
+      showReplyDialog.value.showModal();
+    }
+    function resizeCaptions(step) {
+      captionSize.value = captionSizes[captionSizes.indexOf(captionSize.value) + step];
+      nextTick(scrollTranscript);
+    }
     const geminiDialog = ref(null);
     const saveDialog = ref(null);
     const recoveryDialog = ref(null);
@@ -125,7 +136,7 @@ createApp({
     const {
       turns, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
       newTurnsBelow, scrollTranscript, transcriptScrolled, showNewestTurns,
-      addTurn, reserveTurn, markChanged, autoSave, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
+      addTurn, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
       openSave, exportConversation,
     } = useConversation({
       t, transcriptLog, saveDialog, recoveryDialog,
@@ -276,23 +287,40 @@ createApp({
       if (!prompted) installDialog.value.showModal();
     }
 
-    async function fullRefresh() {
-      if (refreshStatus.value === 'refreshingApp') return;
-      refreshStatus.value = 'refreshingApp';
-      if (!await refreshAppFiles()) {
-        refreshStatus.value = 'refreshAppError';
-        return;
+    let updateScheduled = false;
+    function scheduleUpdate() {
+      if (updateScheduled) return;
+      updateScheduled = true;
+      // Allow the current interaction to finish. Recheck on every attempt since
+      // speech, a download or a dialog can start while the timer is running.
+      let timer;
+      function defer() {
+        clearTimeout(timer);
+        timer = setTimeout(apply, 10_000);
       }
-      if (!autoSave()) {
-        refreshStatus.value = 'refreshSaveError';
-        return;
+      function apply() {
+        if (conversationActive.value || listening.value !== 'micOff' || readingActive.value ||
+            saving.value || keyBusy.value || simplify.pending || correct.pending || correct.suggestion ||
+            ['offlineChecking', 'offlineDownloading'].includes(offlineStatus.value) ||
+            document.querySelector('dialog[open], .quick-replies[open]') ||
+            (document.hasFocus() && document.activeElement === editor.value)) {
+          defer();
+          return;
+        }
+        if (!readyForUpdate()) {
+          defer();
+          return;
+        }
+        if (turns.value.length || draft.value) {
+          try { sessionStorage.setItem(RESTORE_AFTER_REFRESH, '1'); }
+          catch { defer(); return; }
+        }
+        location.reload();
       }
-      try {
-        sessionStorage.setItem(RESTORE_AFTER_REFRESH, '1');
-      } catch {
-        // The recovery prompt can restore the conversation without session storage.
+      for (const type of ['pointerdown', 'keydown', 'input', 'scroll']) {
+        addEventListener(type, defer, { capture: true, passive: true });
       }
-      location.reload();
+      defer();
     }
 
     watch(locale, value => {
@@ -305,10 +333,15 @@ createApp({
     function applyTheme() {
       const dark = theme.value === 'dark' || (theme.value === 'system' && systemDark.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1c1523' : '#fbf8f4');
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0d1421' : '#f3f6fa');
     }
     systemDark.addEventListener('change', applyTheme);
     watch(theme, applyTheme, { immediate: true });
+    watch(keyboardVisible, async visible => {
+      if (!visible) return;
+      await nextTick();
+      document.getElementById('keyboard')?.scrollIntoView({ block: 'nearest' });
+    });
     watch(mode, (value, previous) => {
       stopConversation();
       listeningError.value = speechError.value = '';
@@ -338,6 +371,7 @@ createApp({
     watch(voiceChoices, savePreferences, { deep: true });
 
     onMounted(async () => {
+      monitorAppUpdates(status => { shellStatus.value = status; }, scheduleUpdate);
       void checkOfflineModels();
       addEventListener('online', () => {
         if (updatingOfflineModel.value && offlineStatus.value === 'offline_download_error') prepareOfflineModels();
@@ -369,7 +403,7 @@ createApp({
       keyboardRows, languages, spokenLanguages, languageLabel, turns, draft, editor, transcriptLog, settingsDialog,
       conversationActive, conversationBlocked, conversationAction, conversationButton, changeConversation, captionStatus,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, listeningNotice, interim, detected, voiceStatus,
-      installDialog, appInstalled, refreshStatus, installApp, fullRefresh,
+      installDialog, appInstalled, shellStatus, installApp, showCard, cardText, rotated, resizeCaptions,
       offlineStatus, offlineStatusLabel, updatingOfflineModel, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
       speechError, browserReplyFallback, replyOfflineBlocked, browserRecognitionAvailable: Boolean(Recognition),
       androidSpeech: profile.os === 'android', supportsContinuous: profile.continuous, androidContinuous,

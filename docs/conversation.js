@@ -124,6 +124,18 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
     return true;
   }
 
+  // An automatic update must only restore this tab's most recent saved revision.
+  function readyForUpdate() {
+    if (recoveryCopies.length || !autoSave()) return false;
+    if (!turns.value.length && !draft.value) return true;
+    try {
+      return Boolean(savedCopy && sessionStorage.getItem(TAB_RECOVERY_KEY) === savedCopy.key
+        && localStorage.getItem(savedCopy.key));
+    } catch {
+      return false;
+    }
+  }
+
   function resolveRecovery(restore) {
     const recoveryCopy = recoveryCopies.find(copy => copy.key === selectedRecovery.value);
     recoveryCopies = [];
@@ -213,7 +225,7 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
   return {
     turns, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
     newTurnsBelow, scrollTranscript, transcriptScrolled, showNewestTurns,
-    addTurn, reserveTurn, markChanged, autoSave, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
+    addTurn, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
     openSave, exportConversation,
   };
 }

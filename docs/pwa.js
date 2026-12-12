@@ -1,7 +1,3 @@
-const registration = navigator.serviceWorker?.register(new URL('./offline.js', import.meta.url), {
-  updateViaCache: 'none',
-}).catch(() => null);
-
 let installPrompt;
 addEventListener('beforeinstallprompt', event => {
   event.preventDefault();
@@ -16,24 +12,71 @@ export async function offerAppInstallation() {
   return true;
 }
 
-export async function refreshAppFiles() {
-  const installed = await registration;
-  const worker = navigator.serviceWorker?.controller ?? installed?.active;
-  if (!worker) return false;
+// Registration checks for a new worker on launch. Also support long-lived tabs,
+// installed apps returning from the background and first launches with no network.
+export function monitorAppUpdates(onStatus, onUpdate) {
+  const workers = navigator.serviceWorker;
+  if (!workers) {
+    onStatus('shellUnavailable');
+    return;
+  }
+  let controller = workers.controller;
+  let registration;
+  let checking = false;
+  let retry = false;
+  let lastCheck = 0;
+  function controlled() {
+    const next = workers.controller;
+    if (!next || next === controller) return;
+    const replaced = Boolean(controller);
+    controller = next;
+    onStatus('shellReady');
+    if (replaced) onUpdate();
+  }
+  workers.addEventListener('controllerchange', controlled);
+  if (controller) onStatus('shellReady');
 
-  const { port1, port2 } = new MessageChannel();
-  return new Promise(resolve => {
-    function finish(result) {
-      clearTimeout(timer);
-      port1.close();
-      resolve(result);
+  async function check(force = false) {
+    if (checking) {
+      if (force) retry = true;
+      return;
     }
-    const timer = setTimeout(() => finish(false), 7000);
-    port1.onmessage = event => finish(event.data === true);
+    if (!force && Date.now() - lastCheck < 60_000) return;
+    checking = true;
+    lastCheck = Date.now();
     try {
-      worker.postMessage('refresh-app', [port2]);
+      registration ??= await workers.register(new URL('./offline.js', import.meta.url), {
+        updateViaCache: 'none',
+      });
+      // register() can return the existing registration without fetching the script.
+      if (workers.controller && !registration.installing) await registration.update();
+      const installing = registration.installing;
+      if (installing) {
+        installing.addEventListener('statechange', () => {
+          if (installing.state === 'redundant' && !workers.controller) {
+            registration = undefined;
+            onStatus('shellUnavailable');
+          }
+        });
+      }
+      controlled();
     } catch {
-      finish(false);
+      registration = undefined;
+      if (!workers.controller) onStatus('shellUnavailable');
+    } finally {
+      checking = false;
+      if (retry) {
+        retry = false;
+        void check(true);
+      }
     }
+  }
+  void check(true);
+  addEventListener('online', () => check(true));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void check();
   });
+  setInterval(() => {
+    if (!document.hidden && navigator.onLine) void check();
+  }, 15 * 60_000);
 }

@@ -28,6 +28,14 @@
 5. Use **Pause conversation** to stop the microphone and voice. While paused, **Read aloud** speaks the current draft on demand.
 6. In **Settings**, select **Save conversation** to keep a copy.
 
+## Offline use and automatic updates
+
+Open Niusha online over HTTPS or localhost. Wait for the offline save confirmation, then use **Download offline models** once for on-device speech. The app can reopen in the same browser profile or as an installed app. Browser storage must remain available. Gemini needs a connection.
+
+Niusha checks for updates on launch, on reconnect, on return to the foreground and every 15 minutes while visible. A complete new version is cached before activation. Open pages switch automatically after a quiet period outside conversations, editing and dialogs. Speech models and personal data are stored separately.
+
+For each frontend release, increment `release` in `docs/offline.js` and include any new offline assets in `paths`. Run `npm test` before publishing.
+
 ## Install on your phone
 
 Niusha is a web app. Installing it adds an icon to your home screen and lets it open without the browser bar, including offline.
