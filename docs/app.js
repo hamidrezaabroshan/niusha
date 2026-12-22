@@ -12,6 +12,7 @@ import { useRewrites } from './rewrites.js';
 import { tinyAvaVoices } from './tiny-ava.js';
 import { offerAppInstallation, monitorAppUpdates } from './pwa.js';
 import { loadSettings, saveSettings } from './storage.js';
+import { createWakeLock } from './wake-lock.js';
 
 const { computed, createApp, nextTick, onMounted, reactive, ref, shallowRef, watch } = globalThis.Vue;
 const RESTORE_AFTER_REFRESH = 'niusha:restore-after-refresh';
@@ -163,6 +164,7 @@ createApp({
     watch(() => voiceStatus.value === 'reading', clearActivity, { flush: 'sync' });
     const conversationActive = computed(() => liveSpeech.value
       || !['micOff', 'finishingCaptions'].includes(listening.value));
+    watch(conversationActive, createWakeLock());
     const readingActive = computed(() => ['preparing', 'reading'].includes(voiceStatus.value));
     const canReadManually = computed(() => !liveSpeech.value && !readingActive.value && Boolean(draft.value.trim()));
     const captionStatus = computed(() => {
