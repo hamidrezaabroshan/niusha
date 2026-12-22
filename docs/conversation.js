@@ -92,6 +92,15 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
     scrollTranscript();
   }
 
+  // Turn ids keep counting, so late results for old turns cannot match a new one.
+  function clearTurns() {
+    turns.value = [];
+    saveStatus.value = '';
+    recoveryDirty = true;
+    autoSave();
+    nextTick(showNewestTurns);
+  }
+
   // Reserve a turn id now so a reply keeps its place when it is added after playback.
   function reserveTurn() {
     return nextTurn++;
@@ -225,7 +234,7 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
   return {
     turns, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
     newTurnsBelow, scrollTranscript, transcriptScrolled, showNewestTurns,
-    addTurn, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
+    addTurn, clearTurns, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
     openSave, exportConversation,
   };
 }

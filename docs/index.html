@@ -280,6 +280,8 @@
               @click="keyboardRotated = !keyboardRotated">
               {{ t('rotateKeyboard') }}
             </button>
+            <button v-if="clearedReply" type="button" class="button" @click="undoClearReply">{{ t('undoClear') }}</button>
+            <button v-else type="button" class="button" :disabled="!draft" @click="clearReply">{{ t('clearReply') }}</button>
             <details class="quick-replies">
               <summary class="button"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7Z"/></svg>{{ t('quickReplyMenu') }}</summary>
               <div class="quick-reply-list" :lang="replyLanguage">
@@ -309,6 +311,8 @@
       </div>
       <footer class="conversation-footer">
         <button type="button" class="button plain" :disabled="!turns.length" @click="openSave()"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4ZM8 4v6h8V4m-8 16v-6h8v6"/></svg>{{ t('save') }}</button>
+        <button type="button" class="button plain" :disabled="!turns.length && !draft && !interim"
+          @click="newConversationDialog.showModal()">{{ t('newConversation') }}</button>
         <p class="quiet" role="status">{{ t(recoveryStatus) }}</p>
         <p v-if="saveStatus && saveStatus !== 'save_error'" class="save-message" role="status">{{ t(saveStatus) }}</p>
         <p v-if="settingsError" class="notice error" role="status">{{ t(settingsError) }}</p>
@@ -467,6 +471,18 @@
           <button class="button plain" type="button" :disabled="saving" @click="saveDialog.close()">{{ t('cancel') }}</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog ref="newConversationDialog" aria-labelledby="new-conversation-title">
+      <div class="dialog-body">
+        <h2 id="new-conversation-title">{{ t('newConversation') }}</h2>
+        <p>{{ t('newConversationHelp') }}</p>
+        <div class="dialog-actions">
+          <button v-if="turns.length" type="button" class="button primary" @click="saveBeforeClearing">{{ t('saveFirst') }}</button>
+          <button type="button" class="button stop-reading" @click="startNewConversation">{{ t('clearConversation') }}</button>
+          <button type="button" class="button plain" @click="newConversationDialog.close()">{{ t('cancel') }}</button>
+        </div>
+      </div>
     </dialog>
 
     <dialog ref="installDialog" aria-labelledby="install-title">

@@ -82,6 +82,9 @@ createApp({
     const geminiDialog = ref(null);
     const saveDialog = ref(null);
     const recoveryDialog = ref(null);
+    const newConversationDialog = ref(null);
+    // The reply removed by Clear reply, kept until the next edit so it can be put back.
+    const clearedReply = ref('');
     const installedVoices = shallowRef([]);
     const browserReplyFallback = computed(() => mode.value === 'browser'
       && !matchVoices(installedVoices.value, replyLanguage.value).length);
@@ -138,7 +141,7 @@ createApp({
     const {
       turns, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
       newTurnsBelow, scrollTranscript, transcriptScrolled, showNewestTurns,
-      addTurn, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
+      addTurn, clearTurns, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
       openSave, exportConversation,
     } = useConversation({
       t, transcriptLog, saveDialog, recoveryDialog,
@@ -210,6 +213,35 @@ createApp({
         toggleSpeech();
         void toggleListening();
       }
+    }
+
+    function startNewConversation() {
+      stopConversation();
+      cancelSimplification();
+      simplifiedCaptions.clear();
+      changeDraft('', false);
+      clearedReply.value = '';
+      clearTurns();
+      newConversationDialog.value.close();
+      editor.value.focus();
+    }
+
+    function saveBeforeClearing() {
+      newConversationDialog.value.close();
+      openSave();
+    }
+
+    function clearReply() {
+      const removed = draft.value;
+      stopReading();
+      changeDraft('', false);
+      clearedReply.value = removed;
+      editor.value.focus();
+    }
+
+    function undoClearReply() {
+      changeDraft(clearedReply.value, false);
+      editor.value.focus();
     }
 
     async function stopCurrentReply(event) {
@@ -340,6 +372,7 @@ createApp({
     }
     systemDark.addEventListener('change', applyTheme);
     watch(theme, applyTheme, { immediate: true });
+    watch(draft, () => { clearedReply.value = ''; }, { flush: 'sync' });
     watch(faceToFace, enabled => {
       if (!enabled) keyboardRotated.value = false;
     });
@@ -421,6 +454,7 @@ createApp({
       readNow, stopCurrentReply, input, compositionEnd, compositionStart,
       pressKey, cancelSimplification, cancelCorrection, simplifyCaption, correctReply, applySuggestion,
       resolveRecovery, openSave, exportConversation, updateKey,
+      newConversationDialog, startNewConversation, saveBeforeClearing, clearedReply, clearReply, undoClearReply,
     };
   },
 }).mount('#app');
