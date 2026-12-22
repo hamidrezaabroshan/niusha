@@ -13,6 +13,7 @@ Coda دستیار ناشنوایان و کم‌شنوایان برای گفت‌
 ## Features
 
 - **Live captions** of what the hearing person says, updated word by word, with adjustable caption size.
+- **Edit a caption** to fix a misheard word before saving the conversation.
 - **Spoken replies**: type with a physical or on-screen keyboard. One **Start conversation** button starts captions and automatic reply reading together. **Stop reading** cancels the current and queued speech while the microphone stays on.
 - **Screen stays on** during a conversation, in browsers that support it.
 - **Three speech modes**: **Offline speech** (Shenava captions and Tiny-Ava voices, running in the browser after a one-time download), **Browser speech**, and **Gemini speech**.

@@ -250,6 +250,14 @@ test('one ordered conversation can be exported together or by speaker', async t 
   assert.equal(log.scrollTop, log.scrollHeight);
   assert.deepEqual(conversation.turns.value.map(turn => turn.side), ['caption', 'reply', 'caption']);
 
+  const [heard] = conversation.turns.value;
+  assert.equal(conversation.editTurn(heard.id, '   '), false);
+  assert.equal(conversation.editTurn(999, 'Unknown turn'), false);
+  assert.equal(heard.text, 'Did you get my message?');
+  assert.equal(conversation.editTurn(heard.id, ' Did you get my massage? '), true);
+  assert.equal(heard.text, 'Did you get my massage?');
+  assert.equal(conversation.editTurn(heard.id, 'Did you get my message?'), true);
+
   conversation.openSave();
   assert.equal(conversation.exportScope.value, 'all');
   await conversation.exportConversation();
