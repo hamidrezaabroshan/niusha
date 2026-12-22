@@ -1,6 +1,6 @@
 # Coda
 
-**[Open Coda](https://hamidrezaabroshan.github.io/niusha/)** · A communication app for Deaf and hard-of-hearing people. Read what the other person says and type a reply to be read aloud.
+**[Open Coda](https://hamidrezaabroshan.github.io/coda/)** · A communication app for Deaf and hard-of-hearing people. Read what the other person says and type a reply to be read aloud.
 
 <div dir="rtl">
 
@@ -131,7 +131,7 @@ Shenava captions run from the static HTTPS Pages site with the same `main` and `
 
 ## Search indexing
 
-After publishing, verify that [Coda’s homepage](https://hamidrezaabroshan.github.io/niusha/) and [sitemap](https://hamidrezaabroshan.github.io/niusha/sitemap.xml) are publicly accessible. Add the homepage URL as a URL-prefix property in [Google Search Console](https://search.google.com/search-console), verify ownership, and submit `sitemap.xml`. Use URL Inspection to request indexing of the homepage. Submit the same sitemap in [Bing Webmaster Tools](https://www.bing.com/webmasters/) after verifying the site there.
+After publishing, verify that [Coda’s homepage](https://hamidrezaabroshan.github.io/coda/) and [sitemap](https://hamidrezaabroshan.github.io/coda/sitemap.xml) are publicly accessible. Add the homepage URL as a URL-prefix property in [Google Search Console](https://search.google.com/search-console), verify ownership, and submit `sitemap.xml`. Use URL Inspection to request indexing of the homepage. Submit the same sitemap in [Bing Webmaster Tools](https://www.bing.com/webmasters/) after verifying the site there.
 
 ## License
 
