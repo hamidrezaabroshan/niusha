@@ -9,7 +9,7 @@
     // Apply the saved theme before the first paint. app.js keeps it updated afterwards.
     (() => {
       let theme;
-      try { theme = JSON.parse(localStorage.getItem('niusha:settings:v1'))?.theme; } catch {}
+      try { theme = JSON.parse(localStorage.getItem('coda:settings:v1') ?? localStorage.getItem('niusha:settings:v1'))?.theme; } catch {}
       const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       document.querySelector('meta[name="theme-color"]').content = dark ? '#0d1421' : '#f3f6fa';
@@ -41,7 +41,6 @@
     "@context": "https://schema.org",
     "@type": "WebApplication",
     "name": "Coda",
-    "alternateName": "Niusha",
     "url": "https://hamidrezaabroshan.github.io/niusha/",
     "description": "Coda helps Deaf and hard-of-hearing people talk face to face. Read what the other person says with speech-to-text, then type a reply for Coda to read aloud.",
     "applicationCategory": "AccessibilityApplication",

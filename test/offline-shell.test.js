@@ -21,7 +21,7 @@ test('service worker caches every app file and only files that exist', async () 
 
 async function loadWorker(cacheStorage) {
   const handlers = {};
-  const scope = 'https://example.org/niusha/';
+  const scope = 'https://example.org/coda/';
   const worker = {
     registration: { scope },
     addEventListener(type, handler) { handlers[type] = handler; },
@@ -71,7 +71,7 @@ test('offline launches use the app root, scoped assets use the installed cache a
   assert.equal(worker.skipped, true);
   await dispatch('activate');
   assert.equal(worker.claimed, true);
-  assert.ok(removed.length && removed.every(key => key.startsWith('niusha-shell-') && key.endsWith(scope) && key !== shell));
+  assert.ok(removed.length && removed.every(key => /^(niusha|coda)-shell-v/.test(key) && key.endsWith(scope) && key !== shell));
   const get = path => dispatch('fetch', { method: 'GET', mode: 'navigate', url: scope + path });
   assert.equal(await get('index.html?installed'), scope);
   assert.equal(await get('?start'), scope);

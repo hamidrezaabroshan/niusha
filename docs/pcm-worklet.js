@@ -45,4 +45,4 @@ class MicrophonePcm extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('niusha-mic', MicrophonePcm);
+registerProcessor('coda-mic', MicrophonePcm);
