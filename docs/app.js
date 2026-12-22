@@ -7,6 +7,7 @@ import { useCaptions } from './captions.js';
 import { useConversation } from './conversation.js';
 import { useGeminiKey } from './gemini-key.js';
 import { useKeyboard } from './keyboard.js';
+import { QUICK_REPLY_LENGTH, QUICK_REPLY_LIMIT, useQuickReplies } from './quick-replies.js';
 import { useReplySpeech } from './reply-speech.js';
 import { useRewrites } from './rewrites.js';
 import { tinyAvaVoices } from './tiny-ava.js';
@@ -192,7 +193,13 @@ createApp({
     const faceText = computed(() => speakingText.value
       || turns.value.findLast(turn => turn.side === 'reply')?.text || '');
     const displayReply = computed(() => draft.value.trim() || faceText.value);
-    const quickReplies = computed(() => messages[replyLanguage.value === 'fa-IR' ? 'fa' : 'en'].quickReplies);
+    const quickRepliesDialog = ref(null);
+    const {
+      customReplies, quickReplies, phraseRows, editQuickReplies, addPhrase, removePhrase, resetPhrases, savePhrases,
+    } = useQuickReplies({
+      replyLanguage, saved: settings.quickReplies, dialog: quickRepliesDialog,
+      defaults: language => messages[language === 'fa-IR' ? 'fa' : 'en'].quickReplies,
+    });
     const { alternativeKeys, keyboardRows, pressKey } = useKeyboard({ editor, replyLanguage, changeDraft });
     const {
       simplify, correct, simplifiedCaptions,
@@ -318,6 +325,7 @@ createApp({
           replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, faceToFace: faceToFace.value, captionSize: captionSize.value,
           voices: { ...voiceChoices },
           androidContinuous: androidContinuous.value,
+          quickReplies: { ...customReplies },
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
         });
         settingsError.value = '';
@@ -428,6 +436,7 @@ createApp({
     watch(replyMode, stopLiveSpeech, { flush: 'sync' });
     watch([locale, theme, mode, spoken, androidContinuous, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
     watch(voiceChoices, savePreferences, { deep: true });
+    watch(customReplies, savePreferences, { deep: true });
 
     onMounted(async () => {
       monitorAppUpdates(status => { shellStatus.value = status; }, scheduleUpdate);
@@ -458,6 +467,8 @@ createApp({
     return {
       t, locale, theme, mode, speechModes, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, keyboardRotated, alternativeKeys,
       faceToFace, faceText, displayReply, showReplyDialog, quickReplies, addQuickReply,
+      quickRepliesDialog, phraseRows, editQuickReplies, addPhrase, removePhrase, resetPhrases, savePhrases,
+      QUICK_REPLY_LENGTH, QUICK_REPLY_LIMIT,
       captionSizes, captionSize, newTurnsBelow, transcriptScrolled, showNewestTurns, voiceOptions, selectedVoice,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, draft, editor, transcriptLog, settingsDialog,
       conversationActive, conversationBlocked, conversationAction, conversationButton, changeConversation, captionStatus,

@@ -299,6 +299,8 @@
               <div class="quick-reply-list" :lang="replyLanguage">
                 <button v-for="phrase in quickReplies" :key="phrase" type="button" class="button" dir="auto"
                   @click="addQuickReply(phrase, $event)">{{ phrase }}</button>
+                <button type="button" class="button edit-phrases" :lang="locale"
+                  @click="$event.currentTarget.closest('details').open = false; editQuickReplies()">{{ t('editQuickReplies') }}</button>
               </div>
             </details>
           </div>
@@ -450,6 +452,26 @@
           <a href="https://huggingface.co/mehdi-hf/tiny-ava" target="_blank" rel="noopener noreferrer" dir="ltr">Powered by tiny-ava (Mehdi Allahyari / OncillaAI)</a>
         </p>
       </div>
+    </dialog>
+
+    <dialog ref="quickRepliesDialog" aria-labelledby="quick-replies-title">
+      <form class="dialog-body" @submit.prevent="savePhrases">
+        <h2 id="quick-replies-title">{{ t('editQuickReplies') }} · {{ t(replyLanguage) }}</h2>
+        <div v-for="phrase in phraseRows" :key="phrase.id" class="phrase-row field">
+          <input :id="'phrase-' + phrase.id" type="text" v-model="phrase.text" dir="auto" :lang="replyLanguage"
+            :maxlength="QUICK_REPLY_LENGTH" :aria-label="t('quickReplyText')">
+          <button type="button" class="button compact" :aria-label="t('removePhrase') + ': ' + phrase.text"
+            @click="removePhrase(phrase.id)">{{ t('removePhrase') }}</button>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="button" :disabled="phraseRows.length >= QUICK_REPLY_LIMIT" @click="addPhrase">{{ t('addPhrase') }}</button>
+          <button type="button" class="button" @click="resetPhrases">{{ t('resetPhrases') }}</button>
+        </div>
+        <div class="dialog-actions">
+          <button type="submit" class="button primary">{{ t('savePhrases') }}</button>
+          <button type="button" class="button plain" @click="quickRepliesDialog.close()">{{ t('cancel') }}</button>
+        </div>
+      </form>
     </dialog>
 
     <dialog ref="geminiDialog" aria-labelledby="gemini-title">
