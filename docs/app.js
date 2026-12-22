@@ -15,6 +15,7 @@ import { useRewrites } from './rewrites.js';
 import { tinyAvaVoices } from './tiny-ava.js';
 import { findNewAddress, offerAppInstallation, monitorAppUpdates } from './pwa.js';
 import { loadSettings, moveOldStorage, saveSettings } from './storage.js';
+import { canVibrate, useVibration } from './vibration.js';
 import { createWakeLock } from './wake-lock.js';
 
 const { computed, createApp, nextTick, onMounted, reactive, ref, shallowRef, watch } = globalThis.Vue;
@@ -136,6 +137,8 @@ createApp({
     const speechRates = { rateSlow: 0.75, rateNormal: 1, rateFast: 1.25 };
     const speechRate = ref(Object.values(speechRates).includes(settings.speechRate) ? settings.speechRate : 1);
     const settingsError = ref('');
+    const vibrateEnabled = ref(settings.vibrate === true);
+    const vibration = useVibration(vibrateEnabled);
     const offlineStatus = ref('offlineChecking');
     const updatingOfflineModel = ref(false);
     const offlineStatusLabel = computed(() => {
@@ -196,6 +199,12 @@ createApp({
       if (listening.value !== 'listening') return listening.value;
       if (voiceStatus.value === 'reading') return 'listeningWhileReading';
       return inputActivity.value || 'listening';
+    });
+    watch(captionStatus, vibration.speechChanged);
+    watch(listeningError, error => { if (error) vibration.captionsStopped(); });
+    watch(vibrateEnabled, () => {
+      vibration.preview();
+      savePreferences();
     });
     const indicator = computed(() => indicatorState(captionStatus.value));
     const conversationAction = computed(() => {
@@ -348,6 +357,7 @@ createApp({
         saveSettings({
           locale: locale.value, theme: theme.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
           replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, faceToFace: faceToFace.value, captionSize: captionSize.value,
+          vibrate: vibrateEnabled.value,
           voices: { ...voiceChoices }, speechRate: speechRate.value,
           androidContinuous: androidContinuous.value, onboarded: onboarded.value,
           quickReplies: { ...customReplies },
@@ -517,6 +527,7 @@ createApp({
       replyMode, speechRates, speechRate,
       speechError, browserReplyFallback, replyOfflineBlocked, browserRecognitionAvailable: Boolean(Recognition),
       androidSpeech: profile.os === 'android', supportsContinuous: profile.continuous, androidContinuous,
+      vibrateEnabled, vibrationAvailable: canVibrate(),
       readingActive, speakingText, canReadManually, liveSpeech,
       hasBrowserLog, browserLogStatus, includeBrowserLogText, exportBrowserLog,
       settingsError, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope,

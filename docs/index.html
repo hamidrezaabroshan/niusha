@@ -550,6 +550,10 @@
             <small v-show="replyMode !== 'browser'" id="speech-rate-hint" class="quiet">{{ t('rateBrowserOnly') }}</small>
           </label>
         </div>
+        <div v-if="vibrationAvailable">
+          <label class="check-row"><input type="checkbox" v-model="vibrateEnabled" aria-describedby="vibrate-hint">{{ t('vibrateSetting') }}</label>
+          <p id="vibrate-hint" class="quiet">{{ t('vibrateHint') }}</p>
+        </div>
         <details class="settings-advanced" :open="mode === 'gemini'">
           <summary>Gemini</summary>
           <div class="gemini-options">
