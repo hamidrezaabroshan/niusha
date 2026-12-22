@@ -3,12 +3,12 @@
 
 const start = new URL(self.registration.scope);
 // Increment for every app release. The previous shell stays intact if installation fails.
-const release = 17;
+const release = 18;
 const shellCache = 'niusha-shell-v' + release + '-' + start.href;
 const paths = [
   './', 'app.js', 'audio-player.js', 'browser-recognition-profile.js', 'browser-speech.js', 'captions.js', 'config.js', 'conversation.js',
   'gemini.js', 'gemini-key.js', 'gemini-live.js', 'i18n.js', 'keyboard.js', 'microphone.js', 'pcm-worklet.js',
-  'offline-models.js', 'pwa.js', 'quick-replies.js', 'reply-speech.js', 'rewrites.js', 'shenava.js', 'shenava-worker.js',
+  'offline-models.js', 'phone-layout.js', 'pwa.js', 'quick-replies.js', 'reply-speech.js', 'rewrites.js', 'shenava.js', 'shenava-worker.js',
   'speech-text.js', 'storage.js', 'styles.css', 'tiny-ava.js', 'tiny-ava-worker.js', 'manifest.webmanifest', 'icon-192.png',
   'icon-512.png', 'vendor/vue-3.5.46.global.prod.js', 'vendor/vazirmatn.woff2', 'wake-lock.js',
 ];

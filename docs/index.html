@@ -68,7 +68,7 @@
   <noscript>Enable JavaScript to use Coda. <span lang="fa" dir="rtl">برای استفاده از Coda، جاوااسکریپت را فعال کنید.</span></noscript>
   <template id="interface">
     <a class="skip-link" href="#reply-editor">{{ t('skipToReply') }}</a>
-    <header class="site-header">
+    <header v-show="!shortScreen && !(phone && keyboardVisible)" class="site-header">
       <div class="shell header-inner">
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
@@ -88,6 +88,7 @@
           <button type="button" class="button settings-button" @click="settingsDialog.showModal()">
             <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>{{ t('settings') }}
           </button>
+          <button v-if="phone" type="button" class="button" aria-haspopup="dialog" @click="moreDialog.showModal()">{{ t('more') }}</button>
         </div>
       </div>
     </header>
@@ -95,14 +96,21 @@
     <main class="shell workspace">
       <div class="session-bar" :class="{ running: conversationActive || readingActive }">
         <div class="session-info">
-          <button type="button" class="mode-label" aria-haspopup="dialog" @click="settingsDialog.showModal()">
+          <div v-if="phone" class="speaker" :class="'is-' + indicator">
+            <span class="speaker-ring" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0m-7 7v4"/><path v-if="indicator === 'off'" d="M3 3l18 18"/></svg></span>
+            <span class="speaker-text">
+              <strong role="status">{{ t(captionStatus) }}</strong>
+              <small>{{ spoken === 'auto' && detected ? t('detected') + ' · ' + languageLabel(detected) : t(mode) }}</small>
+            </span>
+          </div>
+          <button v-if="!phone" type="button" class="mode-label" aria-haspopup="dialog" @click="settingsDialog.showModal()">
             <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6"/></svg>{{ t(mode) }}<svg aria-hidden="true" class="icon chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
           </button>
-          <span v-if="listening !== 'micOff'" aria-hidden="true" class="mobile-mic status status-on">
+          <span v-if="!phone && listening !== 'micOff'" aria-hidden="true" class="mobile-mic status status-on">
             <span class="status-dot"></span>{{ t(captionStatus) }}
           </span>
           <p id="conversation-help" class="conversation-help" v-show="!offlineBlocked && !conversationActive">{{ t('conversationHelp') }}</p>
-          <section v-if="(offlineBlocked || browserReplyFallback) && offlineStatus !== 'offlineReady'"
+          <section v-if="(offlineBlocked || (browserReplyFallback && !(phone && conversationActive))) && offlineStatus !== 'offlineReady'"
             class="setup-card" :aria-labelledby="offlineBlocked ? 'offline-help' : 'setup-title'">
             <div class="setup-text">
               <h2 v-if="!offlineBlocked" id="setup-title" tabindex="-1">{{ t('offlineSetup') }}</h2>
@@ -122,18 +130,18 @@
         <div class="session-action">
           <button ref="conversationButton" type="button" class="button primary conversation-button" :class="{ active: conversationActive }"
             :aria-disabled="conversationBlocked" :aria-describedby="conversationActive ? null : offlineBlocked ? 'offline-help' : 'conversation-help'"
-            @click="changeConversation">
+            :aria-label="actionLabel === conversationAction ? null : t(conversationAction)" @click="changeConversation">
             <span v-if="conversationActive" class="stop-icon" aria-hidden="true"></span>
             <template v-else-if="offlineBlocked"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/></svg></template>
             <template v-else><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0m-7 7v4"/></svg></template>
-            {{ t(conversationAction) }}
+            {{ t(actionLabel) }}
           </button>
           <button v-if="readingActive" type="button" class="button stop-reading mobile-stop" @mousedown.prevent @click="stopCurrentReply">
             {{ t('stopRead') }}
           </button>
         </div>
       </div>
-      <div class="face-controls">
+      <div v-if="!phone" class="face-controls">
         <button type="button" class="button" :aria-pressed="faceToFace" aria-describedby="face-help"
           @click="faceToFace = !faceToFace">{{ t('faceToFace') }}</button>
         <p id="face-help" class="quiet">{{ t('faceHelp') }}</p>
@@ -143,7 +151,8 @@
       </div>
       <div class="conversation">
         <section class="panel caption-panel" aria-labelledby="caption-title">
-          <header class="panel-heading">
+          <h2 v-if="phone" id="caption-title" class="visually-hidden">{{ t('captions') }}</h2>
+          <header v-else class="panel-heading">
             <span class="panel-icon caption-icon" aria-hidden="true"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 10v4m5-9v14m5-17v20m5-16v12m5-9v6"/></svg></span>
             <div class="panel-title">
               <h2 id="caption-title">{{ t('captions') }}</h2>
@@ -182,7 +191,7 @@
                   </g>
                 </svg>
                 <strong>{{ t(captionStatus === 'speakingNow' || captionStatus === 'soundDetected' ? 'waitingForWords' : listening === 'listening' ? 'emptyListening' : 'emptyConversation') }}</strong>
-                <p v-if="!conversationActive && !offlineBlocked">{{ t('captionsHelp') }}</p>
+                <p v-if="!conversationActive && !offlineBlocked">{{ t(phone ? 'conversationHelp' : 'captionsHelp') }}</p>
               </div>
               <article v-for="turn in turns" :key="turn.id" class="caption-entry" :class="{ 'is-reply': turn.side === 'reply' }">
                 <p class="turn-speaker">{{ t(turn.side === 'reply' ? 'you' : 'otherSide') }}</p>
@@ -222,7 +231,7 @@
               {{ t('newTurns') }} <span aria-hidden="true">↓</span>
             </button>
           </div>
-          <div class="caption-tools">
+          <div v-if="!phone" class="caption-tools">
             <button type="button" class="button introduce" @click="showCard(t('introduction'))">
               <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 19a7 7 0 0 1 14 0M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0m3-2q3 2 0 4m3-7q5 5 0 10"/></svg>
               {{ t('introduce') }}
@@ -235,7 +244,11 @@
         </section>
 
         <section class="panel reply-panel" aria-labelledby="reply-title">
-          <header class="panel-heading">
+          <template v-if="phone">
+            <h2 id="reply-title" class="visually-hidden">{{ t('replyHeading') }}</h2>
+            <p id="reply-help" class="visually-hidden">{{ t(liveSpeech ? 'liveReply' : offlineBlocked ? 'offlineReply' : 'replyHelp') }}</p>
+          </template>
+          <header v-else class="panel-heading">
             <span class="panel-icon reply-icon" aria-hidden="true"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19ZM15 5l4 4M13 20h8"/></svg></span>
             <div class="panel-title">
               <h2 id="reply-title">{{ t('replyHeading') }}</h2>
@@ -256,6 +269,11 @@
             </div>
             <p v-if="speakingText" class="spoken-preview" dir="auto" :lang="replyLanguage">{{ speakingText }}</p>
           </div>
+          <div v-if="phone && !shortScreen" class="reply-chips" role="group" :aria-label="t('quickReplyMenu')">
+            <button v-for="phrase in quickReplies" :key="phrase" type="button" class="button" dir="auto" :lang="replyLanguage"
+              @mousedown.prevent @click="addQuickReply(phrase, $event)">{{ phrase }}</button>
+            <button type="button" class="button edit-phrases" @click="editQuickReplies">{{ t('editQuickReplies') }}</button>
+          </div>
           <textarea id="reply-editor" ref="editor" :value="draft" :dir="draft ? 'auto' : undefined"
             :lang="replyLanguage" :inputmode="keyboardVisible ? 'none' : null" :placeholder="t('placeholder')"
             aria-labelledby="reply-title" aria-describedby="reply-help"
@@ -268,11 +286,19 @@
             <button :disabled="!displayReply" type="button" class="button" @click="showCard(displayReply)">
               <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></svg>{{ t('showReply') }}
             </button>
+            <template v-if="phone">
+              <button v-if="clearedReply" type="button" class="button" :aria-label="t('undoClear')" @click="undoClearReply">{{ t('undoShort') }}</button>
+              <button v-else type="button" class="button" :aria-label="t('clearReply')" :disabled="!draft" @click="clearReply">{{ t('clearShort') }}</button>
+              <button type="button" class="button keyboard-toggle" :aria-label="t('keyboard')" :title="t('keyboard')"
+                :aria-expanded="keyboardVisible" aria-controls="keyboard" @click="keyboardVisible = !keyboardVisible">
+                <span class="keyboard-icon" aria-hidden="true"></span>
+              </button>
+            </template>
             <button v-if="correctEnabled" type="button" class="button compact" :disabled="!draft.trim() && !correct.pending"
               @click="correct.pending ? cancelCorrection() : correctReply()">{{ t(correct.pending ? 'stopCorrect' : 'correct') }}</button>
             <span v-if="correct.pending" class="quiet" role="status">{{ t('correcting') }}</span>
           </div>
-          <p v-if="browserReplyFallback" class="quiet hint" role="status">
+          <p v-if="browserReplyFallback && !(phone && (keyboardVisible || shortScreen))" class="quiet hint" role="status">
             {{ t(replyOfflineBlocked ? 'browserFallbackDownload' : 'browserFallbackReady') }}
           </p>
           <p v-if="speechError" class="notice error" role="status">{{ t(speechError) }}</p>
@@ -282,8 +308,8 @@
             <strong>{{ t('suggestion') }}</strong><p dir="auto">{{ correct.suggestion }}</p>
             <button type="button" class="button compact" @click="applySuggestion">{{ t('apply') }}</button>
           </div>
-          <div class="panel-tools reply-tools">
-            <button type="button" class="button keyboard-toggle" :aria-expanded="keyboardVisible" aria-controls="keyboard"
+          <div v-if="!phone || (faceToFace && keyboardVisible)" class="panel-tools reply-tools">
+            <button v-if="!phone" type="button" class="button keyboard-toggle" :aria-expanded="keyboardVisible" aria-controls="keyboard"
               @click="keyboardVisible = !keyboardVisible">
               <span class="keyboard-icon" aria-hidden="true"></span>{{ t('keyboard') }}
             </button>
@@ -292,9 +318,11 @@
               @click="keyboardRotated = !keyboardRotated">
               {{ t('rotateKeyboard') }}
             </button>
-            <button v-if="clearedReply" type="button" class="button" @click="undoClearReply">{{ t('undoClear') }}</button>
-            <button v-else type="button" class="button" :disabled="!draft" @click="clearReply">{{ t('clearReply') }}</button>
-            <details class="quick-replies">
+            <template v-if="!phone">
+              <button v-if="clearedReply" type="button" class="button" @click="undoClearReply">{{ t('undoClear') }}</button>
+              <button v-else type="button" class="button" :disabled="!draft" @click="clearReply">{{ t('clearReply') }}</button>
+            </template>
+            <details v-if="!phone" class="quick-replies">
               <summary class="button"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7Z"/></svg>{{ t('quickReplyMenu') }}</summary>
               <div class="quick-reply-list" :lang="replyLanguage">
                 <button v-for="phrase in quickReplies" :key="phrase" type="button" class="button" dir="auto"
@@ -323,7 +351,12 @@
           </div>
         </section>
       </div>
-      <footer class="conversation-footer">
+      <div v-if="phone" class="phone-notices">
+        <p v-if="['autosave_error', 'recovery_error'].includes(recoveryStatus)" class="notice error" role="alert">{{ t(recoveryStatus) }}</p>
+        <p v-if="saveStatus && saveStatus !== 'save_error'" class="save-message" role="status">{{ t(saveStatus) }}</p>
+        <p v-if="settingsError" class="notice error" role="status">{{ t(settingsError) }}</p>
+      </div>
+      <footer v-else class="conversation-footer">
         <button type="button" class="button plain" :disabled="!turns.length" @click="openSave()"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4ZM8 4v6h8V4m-8 16v-6h8v6"/></svg>{{ t('save') }}</button>
         <button type="button" class="button plain" :disabled="!turns.length && !draft && !interim"
           @click="newConversationDialog.showModal()">{{ t('newConversation') }}</button>
@@ -336,6 +369,33 @@
         </div>
       </footer>
     </main>
+
+    <dialog ref="moreDialog" aria-labelledby="more-title">
+      <div class="dialog-body">
+        <div class="dialog-title"><h2 id="more-title">{{ t('more') }}</h2>
+          <button type="button" class="button compact" @click="moreDialog.close()">{{ t('close') }}</button>
+        </div>
+        <button type="button" class="button" @click="fromMenu(() => showCard(t('introduction')))">{{ t('introduce') }}</button>
+        <div class="menu-row">
+          <span>{{ t('textSize') }}</span>
+          <div class="size-buttons" role="group" :aria-label="t('textSize')" dir="ltr">
+            <button type="button" class="button" :disabled="captionSize === 'normal'" :aria-label="t('smaller')" @click="resizeCaptions(-1)">A−</button>
+            <button type="button" class="button" :disabled="captionSize === 'xlarge'" :aria-label="t('bigger')" @click="resizeCaptions(1)">A+</button>
+          </div>
+        </div>
+        <div class="face-controls">
+          <button type="button" class="button" :aria-pressed="faceToFace" aria-describedby="face-help-phone"
+            @click="faceToFace = !faceToFace">{{ t('faceToFace') }}</button>
+          <p id="face-help-phone" class="quiet">{{ t('faceHelp') }}</p>
+        </div>
+        <button type="button" class="button" :disabled="!turns.length" @click="fromMenu(openSave)">{{ t('save') }}</button>
+        <button type="button" class="button" :disabled="!turns.length && !draft && !interim"
+          @click="fromMenu(() => newConversationDialog.showModal())">{{ t('newConversation') }}</button>
+        <button v-if="!appInstalled" type="button" class="button" @click="fromMenu(installApp)">{{ t('installApp') }}</button>
+        <p class="quiet" :class="{ 'error-text': shellStatus === 'shellUnavailable' }">{{ t(shellStatus) }}</p>
+        <p class="quiet">{{ t(recoveryStatus) }}</p>
+      </div>
+    </dialog>
 
     <dialog ref="showReplyDialog" class="show-reply-dialog" aria-labelledby="show-reply-title">
       <div class="dialog-body">

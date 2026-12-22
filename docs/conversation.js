@@ -65,6 +65,11 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
     }
   }
 
+  // Opening a keyboard shrinks the log. Keep the live caption in view for a reader who was following it.
+  function transcriptResized() {
+    if (followingTranscript) showNewestTurns();
+  }
+
   function scrollTranscript() {
     const log = transcriptLog.value;
     if (!log) return;
@@ -242,7 +247,7 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
 
   return {
     turns, editTurn, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
-    newTurnsBelow, scrollTranscript, transcriptScrolled, showNewestTurns,
+    newTurnsBelow, transcriptResized, scrollTranscript, transcriptScrolled, showNewestTurns,
     addTurn, clearTurns, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
     openSave, exportConversation,
   };
