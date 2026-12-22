@@ -1,8 +1,27 @@
-// Browser storage and model cache names keep the app's former name, Niusha. Renaming them would
-// lose saved settings, keys and conversations, and download the speech models again.
-const RECOVERY_KEY = 'niusha:conversation:v1';
-const RECOVERY_PREFIX = 'niusha:conversation:v2:';
-const SETTINGS_KEY = 'niusha:settings:v1';
+const RECOVERY_KEY = 'coda:conversation:v1';
+const RECOVERY_PREFIX = 'coda:conversation:v2:';
+const SETTINGS_KEY = 'coda:settings:v1';
+// The app was called Niusha before. Data saved under that name is moved, never dropped.
+const OLD_PREFIX = 'niusha:';
+
+export function moveOldStorage() {
+  for (const name of ['localStorage', 'sessionStorage']) {
+    try {
+      const storage = globalThis[name];
+      for (const oldKey of Object.keys(storage).filter(key => key.startsWith(OLD_PREFIX))) {
+        const key = 'coda:' + oldKey.slice(OLD_PREFIX.length);
+        const value = storage.getItem(oldKey);
+        // The tab's recovery entry holds the name of another key.
+        if (storage.getItem(key) === null) {
+          storage.setItem(key, value.startsWith(OLD_PREFIX) ? 'coda:' + value.slice(OLD_PREFIX.length) : value);
+        }
+        storage.removeItem(oldKey);
+      }
+    } catch {
+      // Storage is full or blocked. The old copy stays, and the next launch tries again.
+    }
+  }
+}
 
 export function loadSettings() {
   try {
@@ -55,17 +74,17 @@ export function removeRecovery({ key, raw }) {
   if (key !== RECOVERY_KEY || localStorage.getItem(key) === raw) localStorage.removeItem(key);
 }
 
-function openKeys() {
+function openKeys(name) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('niusha-credentials', 1);
+    const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => request.result.createObjectStore('keys');
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-async function keyTransaction(mode, action) {
-  const database = await openKeys();
+async function runKeyTransaction(name, mode, action) {
+  const database = await openKeys(name);
   try {
     return await new Promise((resolve, reject) => {
       const transaction = database.transaction('keys', mode);
@@ -76,6 +95,35 @@ async function keyTransaction(mode, action) {
   } finally {
     database.close();
   }
+}
+
+const KEY_DATABASE = 'coda-credentials';
+const OLD_KEY_DATABASE = 'niusha-credentials';
+let oldKeyMove;
+
+async function moveOldKey() {
+  const databases = await indexedDB.databases?.();
+  if (databases && !databases.some(({ name }) => name === OLD_KEY_DATABASE)) return;
+  const record = await runKeyTransaction(OLD_KEY_DATABASE, 'readonly', store => store.get('gemini'));
+  if (record) {
+    if (!await runKeyTransaction(KEY_DATABASE, 'readonly', store => store.get('gemini'))) {
+      await runKeyTransaction(KEY_DATABASE, 'readwrite', store => store.put(record, 'gemini'));
+    }
+    // Delete the record itself first, so a forgotten key cannot return if the database is still in use.
+    await runKeyTransaction(OLD_KEY_DATABASE, 'readwrite', store => store.delete('gemini'));
+  }
+  indexedDB.deleteDatabase(OLD_KEY_DATABASE);
+}
+
+async function keyTransaction(mode, action) {
+  oldKeyMove ??= moveOldKey();
+  try {
+    await oldKeyMove;
+  } catch (error) {
+    oldKeyMove = undefined;
+    throw error;
+  }
+  return runKeyTransaction(KEY_DATABASE, mode, action);
 }
 
 const getKeyRecord = () => keyTransaction('readonly', store => store.get('gemini'));

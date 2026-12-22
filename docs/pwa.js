@@ -80,3 +80,17 @@ export function monitorAppUpdates(onStatus, onUpdate) {
     if (!document.hidden && navigator.onLine) void check();
   }, 15 * 60_000);
 }
+
+// The site moves from /niusha/ to /coda/ when the repository is renamed. Installed copies keep
+// opening the old address from their cache, so they look for the new one and move there.
+// Both addresses share one origin, so saved data and speech models stay available.
+export async function findNewAddress() {
+  if (!location.pathname.startsWith('/niusha/')) return undefined;
+  try {
+    const address = new URL('/coda/', location.origin);
+    const response = await fetch(new URL('manifest.webmanifest', address), { cache: 'no-store' });
+    return response.ok && (await response.json()).name === 'Coda' ? address.href : undefined;
+  } catch {
+    return undefined;
+  }
+}

@@ -74,7 +74,7 @@ export async function shenavaCaptions(callbacks, signal) {
     await context.audioWorklet.addModule(new URL('./pcm-worklet.js', import.meta.url));
     signal.throwIfAborted();
     const source = context.createMediaStreamSource(stream);
-    worklet = new AudioWorkletNode(context, 'niusha-mic', { channelCount: 1 });
+    worklet = new AudioWorkletNode(context, 'coda-mic', { channelCount: 1 });
     const silence = context.createGain();
     silence.gain.value = 0;
     worklet.port.onmessage = ({ data }) => {

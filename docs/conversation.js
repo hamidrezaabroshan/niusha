@@ -3,7 +3,7 @@ import { AUTOSAVE_INTERVAL } from './config.js';
 import { listRecoveries, removeRecovery, saveRecovery } from './storage.js';
 
 const { computed, nextTick, ref } = globalThis.Vue;
-const TAB_RECOVERY_KEY = 'niusha:tab-recovery';
+const TAB_RECOVERY_KEY = 'coda:tab-recovery';
 
 export function downloadFile(blob, name) {
   const url = URL.createObjectURL(blob);

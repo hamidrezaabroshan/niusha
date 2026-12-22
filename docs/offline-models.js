@@ -2,6 +2,8 @@ const SHENAVA_MODEL = 'https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6/resolve
 const TINY_AVA_MODEL = 'https://huggingface.co/spaces/mehdi-hf/tiny-ava-demo/resolve/32c6b37876370eb3bab73c77fbfb81e54b2c4b48/assets/';
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 
+// These caches keep the app's former name, Niusha. Renaming them would make everyone download the
+// speech models again. Use a coda- name the next time a model changes.
 export const shenavaAssets = {
   cache: 'niusha-rizeh-v1.6',
   urls: [

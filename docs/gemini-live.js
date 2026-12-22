@@ -59,7 +59,7 @@ export async function geminiCaptions(language, callbacks, signal) {
     const { token, setup } = await geminiRequest('live-token', { language }, signal);
     signal.throwIfAborted();
     const source = context.createMediaStreamSource(stream);
-    worklet = new AudioWorkletNode(context, 'niusha-mic', { channelCount: 1 });
+    worklet = new AudioWorkletNode(context, 'coda-mic', { channelCount: 1 });
     const silence = context.createGain();
     silence.gain.value = 0;
     silence.connect(context.destination);

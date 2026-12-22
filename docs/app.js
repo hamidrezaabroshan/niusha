@@ -13,12 +13,12 @@ import { QUICK_REPLY_LENGTH, QUICK_REPLY_LIMIT, useQuickReplies } from './quick-
 import { useReplySpeech } from './reply-speech.js';
 import { useRewrites } from './rewrites.js';
 import { tinyAvaVoices } from './tiny-ava.js';
-import { offerAppInstallation, monitorAppUpdates } from './pwa.js';
-import { loadSettings, saveSettings } from './storage.js';
+import { findNewAddress, offerAppInstallation, monitorAppUpdates } from './pwa.js';
+import { loadSettings, moveOldStorage, saveSettings } from './storage.js';
 import { createWakeLock } from './wake-lock.js';
 
 const { computed, createApp, nextTick, onMounted, reactive, ref, shallowRef, watch } = globalThis.Vue;
-const RESTORE_AFTER_REFRESH = 'niusha:restore-after-refresh';
+const RESTORE_AFTER_REFRESH = 'coda:restore-after-refresh';
 
 function knownLanguage(language) {
   return Object.hasOwn(LANGUAGES, language) ? language : DEFAULT_LANGUAGE;
@@ -34,6 +34,7 @@ function interfaceLanguage(savedLocale) {
 createApp({
   template: '#interface',
   setup() {
+    moveOldStorage();
     const settings = loadSettings();
     const profile = browserRecognitionProfile();
     const androidContinuous = ref(settings.androidContinuous !== false);
@@ -375,6 +376,7 @@ createApp({
     }
 
     let updateScheduled = false;
+    let newAddress;
     function scheduleUpdate() {
       if (updateScheduled) return;
       updateScheduled = true;
@@ -402,7 +404,8 @@ createApp({
           try { sessionStorage.setItem(RESTORE_AFTER_REFRESH, '1'); }
           catch { defer(); return; }
         }
-        location.reload();
+        if (newAddress) location.replace(newAddress);
+        else location.reload();
       }
       for (const type of ['pointerdown', 'keydown', 'input', 'scroll']) {
         addEventListener(type, defer, { capture: true, passive: true });
@@ -466,6 +469,10 @@ createApp({
     onMounted(async () => {
       new ResizeObserver(transcriptResized).observe(transcriptLog.value);
       monitorAppUpdates(status => { shellStatus.value = status; }, scheduleUpdate);
+      void findNewAddress().then(address => {
+        newAddress = address;
+        if (address) scheduleUpdate();
+      });
       void checkOfflineModels();
       addEventListener('online', () => {
         if (updatingOfflineModel.value && offlineStatus.value === 'offline_download_error') prepareOfflineModels();

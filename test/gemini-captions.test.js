@@ -54,6 +54,7 @@ test('Gemini keeps an incomplete caption on disconnect and flushes audio before 
   const iv = new Uint8Array(12);
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode('test-key'));
   replace(globalThis, 'indexedDB', {
+    databases: async () => [{ name: 'coda-credentials' }],
     open() {
       const request = { result: {
         transaction() {

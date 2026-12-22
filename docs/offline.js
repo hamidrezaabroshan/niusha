@@ -3,8 +3,8 @@
 
 const start = new URL(self.registration.scope);
 // Increment for every app release. The previous shell stays intact if installation fails.
-const release = 20;
-const shellCache = 'niusha-shell-v' + release + '-' + start.href;
+const release = 21;
+const shellCache = 'coda-shell-v' + release + '-' + start.href;
 const paths = [
   './', 'app.js', 'audio-player.js', 'browser-recognition-profile.js', 'browser-speech.js', 'captions.js', 'config.js', 'conversation.js',
   'gemini.js', 'gemini-key.js', 'gemini-live.js', 'i18n.js', 'keyboard.js', 'microphone.js', 'pcm-worklet.js',
@@ -28,7 +28,9 @@ self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     await self.clients.claim();
     for (let version = 1; version < release; version++) {
-      await caches.delete('niusha-shell-v' + version + '-' + start.href);
+      // Releases up to 20 used the app's former name.
+      const name = version <= 20 ? 'niusha' : 'coda';
+      await caches.delete(name + '-shell-v' + version + '-' + start.href);
     }
   })());
 });
