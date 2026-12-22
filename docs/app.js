@@ -78,6 +78,8 @@ createApp({
       captionSize.value = captionSizes[captionSizes.indexOf(captionSize.value) + step];
       nextTick(scrollTranscript);
     }
+    // The caption being corrected by hand, if any.
+    const captionEdit = reactive({ id: null, text: '' });
     const geminiDialog = ref(null);
     const saveDialog = ref(null);
     const recoveryDialog = ref(null);
@@ -135,7 +137,7 @@ createApp({
       },
     });
     const {
-      turns, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
+      turns, editTurn, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
       newTurnsBelow, scrollTranscript, transcriptScrolled, showNewestTurns,
       addTurn, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
       openSave, exportConversation,
@@ -230,6 +232,24 @@ createApp({
       });
     }
 
+    function openCaptionEdit(turn) {
+      captionEdit.id = turn.id;
+      captionEdit.text = turn.text;
+      nextTick(() => document.getElementById('caption-edit')?.focus());
+    }
+
+    function closeCaptionEdit(save) {
+      const { id, text } = captionEdit;
+      if (save && !text.trim()) return;
+      if (save && editTurn(id, text)) {
+        // A simplified version of the old words no longer matches.
+        if (simplify.id === id) cancelSimplification();
+        simplifiedCaptions.delete(id);
+      }
+      captionEdit.id = null;
+      nextTick(() => document.getElementById(`edit-caption-${id}`)?.focus({ preventScroll: true }));
+    }
+
     async function prepareOfflineModels() {
       if (offlineStatus.value === 'offlineDownloading') return;
       offlineStatus.value = 'offlineDownloading';
@@ -301,7 +321,7 @@ createApp({
       }
       function apply() {
         if (conversationActive.value || listening.value !== 'micOff' || readingActive.value ||
-            saving.value || keyBusy.value || simplify.pending || correct.pending || correct.suggestion ||
+            turns.value.some(turn => turn.id === captionEdit.id) || saving.value || keyBusy.value || simplify.pending || correct.pending || correct.suggestion ||
             ['offlineChecking', 'offlineDownloading'].includes(offlineStatus.value) ||
             document.querySelector('dialog[open], .quick-replies[open]') ||
             (document.hasFocus() && document.activeElement === editor.value)) {
@@ -408,6 +428,7 @@ createApp({
       conversationActive, conversationBlocked, conversationAction, conversationButton, changeConversation, captionStatus,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, listeningNotice, interim, detected, voiceStatus,
       installDialog, appInstalled, shellStatus, installApp, showCard, cardText, rotated, resizeCaptions,
+      captionEdit, openCaptionEdit, closeCaptionEdit,
       offlineStatus, offlineStatusLabel, updatingOfflineModel, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
       speechError, browserReplyFallback, replyOfflineBlocked, browserRecognitionAvailable: Boolean(Recognition),
       androidSpeech: profile.os === 'android', supportsContinuous: profile.continuous, androidContinuous,

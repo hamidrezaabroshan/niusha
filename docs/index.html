@@ -186,7 +186,19 @@
               </div>
               <article v-for="turn in turns" :key="turn.id" class="caption-entry" :class="{ 'is-reply': turn.side === 'reply' }">
                 <p class="turn-speaker">{{ t(turn.side === 'reply' ? 'you' : 'otherSide') }}</p>
-                <p class="caption-text" dir="auto">{{ turn.text }}</p>
+                <form v-if="captionEdit.id === turn.id" class="caption-edit" @submit.prevent="closeCaptionEdit(true)"
+                  @keydown.esc.prevent="closeCaptionEdit(false)">
+                  <textarea id="caption-edit" v-model="captionEdit.text" dir="auto" rows="3" :aria-label="t('editCaptionLabel')"></textarea>
+                  <div class="entry-actions">
+                    <button type="submit" class="button compact" :disabled="!captionEdit.text.trim()">{{ t('saveCaption') }}</button>
+                    <button type="button" class="button compact" @click="closeCaptionEdit(false)">{{ t('cancel') }}</button>
+                  </div>
+                </form>
+                <template v-else>
+                  <p class="caption-text" dir="auto">{{ turn.text }}</p>
+                  <button v-if="turn.side === 'caption'" :id="'edit-caption-' + turn.id" type="button" class="edit-caption"
+                    @click="openCaptionEdit(turn)">{{ t('editCaption') }}</button>
+                </template>
                 <template v-if="turn.side === 'caption' && simplifyEnabled">
                   <div class="entry-actions">
                     <template v-if="simplify.pending && simplify.id === turn.id">

@@ -97,6 +97,15 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
     return nextTurn++;
   }
 
+  function editTurn(id, text) {
+    const turn = turns.value.find(existing => existing.id === id);
+    const next = text.trim();
+    if (!turn || !next || turn.text === next) return false;
+    turn.text = next;
+    recoveryDirty = true;
+    return true;
+  }
+
   function markChanged() {
     recoveryDirty = true;
   }
@@ -223,7 +232,7 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
   }
 
   return {
-    turns, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
+    turns, editTurn, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
     newTurnsBelow, scrollTranscript, transcriptScrolled, showNewestTurns,
     addTurn, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
     openSave, exportConversation,
