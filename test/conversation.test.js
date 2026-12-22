@@ -253,12 +253,18 @@ const api = (operation, body, origin = env.PAGES_ORIGIN) => new Request(`https:/
 test('Worker validates the origin, route, and text limit before using Gemini', async t => {
   const upstream = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected call'); });
   const untrusted = await worker.fetch(api('correct', { text: 'سلام' }, 'https://untrusted.example'), env);
+  const missing = api('correct', { text: 'سلام' });
+  missing.headers.delete('Origin');
+  const withoutOrigin = await worker.fetch(missing, env);
+  const sameOrigin = await worker.fetch(api('correct', {}, new URL(missing.url).origin), env);
   const oversized = await worker.fetch(api('correct', { text: 'آ'.repeat(REWRITE_LIMIT + 1) }), env);
   const unknown = await worker.fetch(api('arbitrary', {}), env);
   const preflight = await worker.fetch(new Request('https://coda.example/api/correct', {
     method: 'OPTIONS', headers: { Origin: env.PAGES_ORIGIN },
   }), env);
   assert.equal(untrusted.status, 403);
+  assert.equal(withoutOrigin.status, 403);
+  assert.notEqual(sameOrigin.status, 403);
   assert.equal(untrusted.headers.get('Access-Control-Allow-Origin'), null);
   assert.equal(oversized.status, 413);
   assert.equal(unknown.status, 404);
