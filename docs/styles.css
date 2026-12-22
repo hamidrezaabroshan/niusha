@@ -378,6 +378,82 @@ dialog::backdrop { background: var(--backdrop); }
   .session-action .button { padding-inline: 8px; }
   .header-inner { flex-wrap: wrap; }
 }
+.visually-hidden {
+  position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; }
+
+/* Phone: indicator on top, captions in the middle, reply at the bottom, on one screen. */
+.phone #app { display: flex; flex-direction: column; block-size: var(--app-height, 100dvh); }
+.phone .site-header { flex: none; }
+.phone .header-inner { flex-wrap: nowrap; padding-block: 5px; }
+.phone .header-actions { gap: 5px; }
+.phone .header-actions .icon { display: none; }
+.phone .header-actions .button { padding-inline: 8px; }
+.phone .brand-wordmark h1 { font-size: 1.3rem; }
+.phone .workspace {
+  flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden auto;
+  inline-size: 100%; padding: 8px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+}
+.phone .session-bar { flex: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 8px 10px; position: static; border-radius: 16px; }
+.phone .session-info { flex: 1 1 9rem; min-inline-size: 0; display: block; }
+.phone .session-action { flex: 0 1 auto; flex-wrap: wrap; }
+.phone .session-bar:has(.setup-card) .session-action { flex-basis: 100%; }
+.phone .conversation-button { min-block-size: 48px; padding-inline: 10px; font-size: .9rem; }
+.phone .conversation-help { display: none; }
+.phone .setup-card { margin-block-start: 6px; }
+.phone .setup-description { font-size: .86rem; line-height: 1.5; }
+.phone .conversation { flex: 1 0 auto; display: flex; flex-direction: column; gap: 8px; min-block-size: 0; }
+.phone .panel { padding: 8px 10px; gap: 7px; border-radius: 16px; }
+.phone .caption-panel { flex: 1 1 0; min-block-size: 86px; }
+.phone .caption-area { flex: 1 1 0; min-block-size: 0; }
+.phone .caption-log { flex: 1 1 0; block-size: auto; min-block-size: 0; }
+.phone .empty { block-size: 100%; min-block-size: 0; }
+.phone .caption-entry { position: relative; min-inline-size: 9.5rem; }
+.phone .caption-entry.is-reply { min-inline-size: 0; }
+.phone .edit-caption { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-block-size: 34px; padding-inline: 10px; font-size: .8rem; }
+.phone dialog .face-controls { margin: 0; }
+.phone .empty .illustration { display: none; }
+.phone .reply-panel { flex: none; }
+.phone textarea#reply-editor {
+  flex: none; block-size: auto; min-block-size: 3.4rem; max-block-size: 26dvh; field-sizing: content;
+  padding: 8px 12px; font-size: 1.15rem; line-height: 1.5; resize: none;
+}
+.phone .playback { flex-wrap: wrap; gap: 6px; }
+.phone .playback .button { min-block-size: 44px; padding-inline: 7px; font-size: .84rem; }
+.phone .playback .button .icon { display: none; }
+.phone .playback .keyboard-toggle { flex: 0 0 44px; }
+.phone .face-panel { flex: none; margin: 0; padding: 8px 14px; max-block-size: 22dvh; }
+.phone .face-panel p { font-size: 1.35rem; }
+.phone .phone-notices:empty { display: none; }
+.phone .keyboard { gap: 3px; }
+@media (max-height: 740px) { .phone .key { min-block-size: 38px; } }
+.reply-chips { display: flex; gap: 6px; overflow-x: auto; margin-inline: -10px; padding: 3px 10px; scrollbar-width: none; }
+.reply-chips .button { flex: none; max-inline-size: none; white-space: nowrap; border-radius: 999px; background: var(--lavender); color: var(--violet); border-color: transparent; font-size: .9rem; }
+.reply-chips .edit-phrases { background: none; border: 1px dashed var(--control); color: var(--accent); }
+
+/* Every state has its own outline, so it does not depend on colour or motion. */
+.speaker { display: flex; align-items: center; gap: 12px; min-block-size: 48px; }
+.speaker-text strong { display: block; color: var(--strong); font-size: 1.02rem; line-height: 1.3; }
+.speaker-text small { display: block; color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.speaker-ring {
+  position: relative; flex: none; display: grid; place-items: center; inline-size: 40px; block-size: 40px; margin: 4px;
+  border-radius: 50%; border: 2px dashed var(--control); color: var(--muted);
+}
+.is-busy .speaker-ring { border-style: dotted; color: var(--accent); }
+.is-ready .speaker-ring { border: 2px solid var(--green); color: var(--green); }
+.is-sound .speaker-ring { border: 4px double var(--green); color: var(--green); }
+.is-speech .speaker-ring { border: 2px solid var(--primary); background: var(--primary); color: var(--primary-ink); }
+.is-sound .speaker-ring::after, .is-speech .speaker-ring::after {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--primary); opacity: .55;
+  animation: speaker-pulse 1.4s ease-in-out infinite;
+}
+.is-sound .speaker-ring::after { border-width: 2px; animation-duration: 2s; }
+@keyframes speaker-pulse { 50% { transform: scale(1.16); opacity: .15; } }
+@media (prefers-reduced-motion: reduce) {
+  .speaker-ring::after { animation: none !important; }
+}
 @media (prefers-contrast: more) {
   :root { --line: var(--control); }
   .quiet, .status { color: var(--ink); }

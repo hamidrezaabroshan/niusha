@@ -7,6 +7,7 @@ import { useCaptions } from './captions.js';
 import { useConversation } from './conversation.js';
 import { useGeminiKey } from './gemini-key.js';
 import { useKeyboard } from './keyboard.js';
+import { indicatorState, usePhoneLayout } from './phone-layout.js';
 import { QUICK_REPLY_LENGTH, QUICK_REPLY_LIMIT, useQuickReplies } from './quick-replies.js';
 import { useReplySpeech } from './reply-speech.js';
 import { useRewrites } from './rewrites.js';
@@ -64,6 +65,13 @@ createApp({
     const editor = ref(null);
     const transcriptLog = ref(null);
     const settingsDialog = ref(null);
+    const moreDialog = ref(null);
+    const { phone, shortScreen } = usePhoneLayout();
+    // The More menu closes before its action runs, so an action can open its own dialog.
+    function fromMenu(action) {
+      moreDialog.value.close();
+      action();
+    }
     const showReplyDialog = ref(null);
     const conversationButton = ref(null);
     const installDialog = ref(null);
@@ -145,7 +153,7 @@ createApp({
     });
     const {
       turns, editTurn, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
-      newTurnsBelow, scrollTranscript, transcriptScrolled, showNewestTurns,
+      newTurnsBelow, transcriptResized, scrollTranscript, transcriptScrolled, showNewestTurns,
       addTurn, clearTurns, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
       openSave, exportConversation,
     } = useConversation({
@@ -180,6 +188,7 @@ createApp({
       if (voiceStatus.value === 'reading') return 'listeningWhileReading';
       return inputActivity.value || 'listening';
     });
+    const indicator = computed(() => indicatorState(captionStatus.value));
     const conversationAction = computed(() => {
       if (conversationActive.value) return 'pauseConversation';
       if (listening.value === 'finishingCaptions') return 'finishingCaptions';
@@ -189,6 +198,8 @@ createApp({
       }
       return 'startConversation';
     });
+    const actionLabel = computed(() => (phone.value
+      && { startConversation: 'startShort', pauseConversation: 'pauseShort' }[conversationAction.value]) || conversationAction.value);
     const conversationBlocked = computed(() => listening.value === 'finishingCaptions'
       || (offlineBlocked.value && ['offlineChecking', 'offlineDownloading'].includes(offlineStatus.value)));
     // The face-to-face panel shows the text being read aloud, or else the latest spoken reply.
@@ -267,7 +278,10 @@ createApp({
     function addQuickReply(phrase, event) {
       const current = draft.value.trimEnd();
       changeDraft(current ? `${current}\n${phrase}` : phrase);
-      event.currentTarget.closest('details').open = false;
+      const menu = event.currentTarget.closest('details');
+      // On a phone, focusing the reply would open the keyboard over the captions.
+      if (!menu) return;
+      menu.open = false;
       nextTick(() => {
         const input = editor.value;
         input.focus();
@@ -442,6 +456,7 @@ createApp({
     watch(customReplies, savePreferences, { deep: true });
 
     onMounted(async () => {
+      new ResizeObserver(transcriptResized).observe(transcriptLog.value);
       monitorAppUpdates(status => { shellStatus.value = status; }, scheduleUpdate);
       void checkOfflineModels();
       addEventListener('online', () => {
@@ -468,6 +483,7 @@ createApp({
     });
 
     return {
+      phone, shortScreen, indicator, actionLabel, moreDialog, fromMenu,
       t, locale, theme, mode, speechModes, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, keyboardRotated, alternativeKeys,
       faceToFace, faceText, displayReply, showReplyDialog, quickReplies, addQuickReply,
       quickRepliesDialog, phraseRows, editQuickReplies, addPhrase, removePhrase, resetPhrases, savePhrases,
