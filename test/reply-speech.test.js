@@ -22,10 +22,10 @@ test('the reply queue handles edits, failed playback, retries, and cancellation'
   });
   const { useReplySpeech } = await import('../docs/reply-speech.js');
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  const setup = (text = '', language = 'en-US') => {
+  const setup = (text = '', language = 'en-US', rate = 1) => {
     spoken.length = turns.length = 0;
     return useReplySpeech({
-      mode: ref('browser'), replyLanguage: ref(language), selectedVoice: ref(''), draft: ref(text),
+      mode: ref('browser'), replyLanguage: ref(language), selectedVoice: ref(''), speechRate: ref(rate), draft: ref(text),
       offlineStatus: ref(''), offlineBlocked: ref(false), keySaved: ref(false), errorCode: error => error.message,
       reserveTurn: () => 1, addTurn: (_side, reply) => turns.push(reply), markChanged() {}, onDraftChange() {},
     });
@@ -136,6 +136,19 @@ test('the reply queue handles edits, failed playback, retries, and cancellation'
     } finally {
       localVoice = false;
     }
+  });
+
+  await t.test('a slower reading speed reaches the voice and gets a longer deadline', async () => {
+    const reply = setup('Slow words.', 'en-US', 0.75);
+    reply.readNow();
+    assert.equal(spoken[0].rate, 0.75);
+    spoken[0].onstart();
+    t.mock.timers.tick(10_000 + 'Slow words.'.length * 300);
+    await settle();
+    assert.equal(reply.speechError.value, '');
+    spoken[0].onend();
+    await settle();
+    assert.deepEqual(turns, ['Slow words.']);
   });
 
   await t.test('a browser timeout advances the queue without exporting the uncertain reply', async () => {

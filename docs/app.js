@@ -109,6 +109,8 @@ createApp({
         else delete voiceChoices[key];
       },
     });
+    const speechRates = { rateSlow: 0.75, rateNormal: 1, rateFast: 1.25 };
+    const speechRate = ref(Object.values(speechRates).includes(settings.speechRate) ? settings.speechRate : 1);
     const settingsError = ref('');
     const offlineStatus = ref('offlineChecking');
     const updatingOfflineModel = ref(false);
@@ -157,7 +159,7 @@ createApp({
       voiceStatus, speechError, liveSpeech, speakingText,
       readNow, stopReading, stopLiveSpeech, toggleSpeech, changeDraft, input, compositionStart, compositionEnd,
     } = useReplySpeech({
-      mode: replyMode, replyLanguage, selectedVoice, draft, offlineStatus, offlineBlocked: replyOfflineBlocked, keySaved, errorCode,
+      mode: replyMode, replyLanguage, selectedVoice, speechRate, draft, offlineStatus, offlineBlocked: replyOfflineBlocked, keySaved, errorCode,
       addTurn, reserveTurn, markChanged, onDraftChange: () => cancelCorrection(),
     });
     watch(() => voiceStatus.value === 'reading', clearActivity, { flush: 'sync' });
@@ -262,7 +264,7 @@ createApp({
         saveSettings({
           locale: locale.value, theme: theme.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
           replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, faceToFace: faceToFace.value, captionSize: captionSize.value,
-          voices: { ...voiceChoices },
+          voices: { ...voiceChoices }, speechRate: speechRate.value,
           androidContinuous: androidContinuous.value,
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
         });
@@ -371,6 +373,7 @@ createApp({
       conversationButton.value?.focus({ preventScroll: true });
     });
     watch(replyMode, stopLiveSpeech, { flush: 'sync' });
+    watch(speechRate, savePreferences);
     watch([locale, theme, mode, spoken, androidContinuous, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
     watch(voiceChoices, savePreferences, { deep: true });
 
@@ -409,6 +412,7 @@ createApp({
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, listeningNotice, interim, detected, voiceStatus,
       installDialog, appInstalled, shellStatus, installApp, showCard, cardText, rotated, resizeCaptions,
       offlineStatus, offlineStatusLabel, updatingOfflineModel, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
+      replyMode, speechRates, speechRate,
       speechError, browserReplyFallback, replyOfflineBlocked, browserRecognitionAvailable: Boolean(Recognition),
       androidSpeech: profile.os === 'android', supportsContinuous: profile.continuous, androidContinuous,
       readingActive, speakingText, canReadManually, liveSpeech,

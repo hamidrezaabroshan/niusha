@@ -11,7 +11,7 @@ const LOCAL_ENGLISH_REPLY_LIMIT = 1000;
 
 // onDraftChange runs after each draft edit, before live speech reacts to it.
 export function useReplySpeech({
-  mode, replyLanguage, selectedVoice, draft, offlineStatus, offlineBlocked, keySaved, errorCode,
+  mode, replyLanguage, selectedVoice, speechRate, draft, offlineStatus, offlineBlocked, keySaved, errorCode,
   addTurn, reserveTurn, markChanged, onDraftChange,
 }) {
   const voiceStatus = ref('readingIdle');
@@ -69,7 +69,7 @@ export function useReplySpeech({
         speakingText.value = job.text;
         playback.started = true;
         id = reserveTurn();
-      }, selectedVoice.value || undefined);
+      }, selectedVoice.value || undefined, speechRate.value);
       if (activePlayback === playback && id !== undefined) {
         addTurn('reply', job.text, id);
         if (speechError.value !== 'speech_timeout') speechError.value = '';
