@@ -67,7 +67,7 @@ createApp({
     const transcriptLog = ref(null);
     const settingsDialog = ref(null);
     const moreDialog = ref(null);
-    const { phone, shortScreen } = usePhoneLayout();
+    const { phone, shortScreen, smallScreen } = usePhoneLayout();
     // The More menu closes before its action runs, so an action can open its own dialog.
     function fromMenu(action) {
       moreDialog.value.close();
@@ -495,7 +495,7 @@ createApp({
     return {
       onboardingDialog, ONBOARDING_STEPS, step, practiceReply, exampleShown, exampleState, indicatorState,
       playExample, goToStep, openOnboarding, onboardingClosed,
-      phone, shortScreen, indicator, actionLabel, moreDialog, fromMenu,
+      phone, shortScreen, smallScreen, indicator, actionLabel, moreDialog, fromMenu,
       t, locale, theme, mode, speechModes, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, keyboardRotated, alternativeKeys,
       faceToFace, faceText, displayReply, showReplyDialog, quickReplies, addQuickReply,
       quickRepliesDialog, phraseRows, editQuickReplies, addPhrase, removePhrase, resetPhrases, savePhrases,

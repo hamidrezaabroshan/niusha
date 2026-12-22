@@ -2,6 +2,8 @@
 const { computed, ref } = globalThis.Vue;
 // Below this height, usually because a keyboard is open, the header gives its space to captions.
 const SHORT_SCREEN = 480;
+// Below this height, quick replies make room for Coda's own keyboard.
+const SMALL_SCREEN = 600;
 
 // The indicator has a separate shape for each state. Only sound and speech pulse.
 export function indicatorState(captionStatus) {
@@ -18,6 +20,7 @@ export function usePhoneLayout() {
   const phone = ref(query.matches);
   const height = ref(viewport?.height ?? innerHeight);
   const shortScreen = computed(() => phone.value && height.value < SHORT_SCREEN);
+  const smallScreen = computed(() => phone.value && height.value < SMALL_SCREEN);
 
   function measure() {
     // Pinch zoom also shrinks the visual viewport. Reflowing then would fight the reader.
@@ -33,5 +36,5 @@ export function usePhoneLayout() {
   query.addEventListener('change', apply);
   (viewport ?? globalThis).addEventListener('resize', measure);
   apply();
-  return { phone, shortScreen };
+  return { phone, shortScreen, smallScreen };
 }
