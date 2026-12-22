@@ -50,14 +50,14 @@ export function useCaptions({ mode, spoken, androidContinuous, offlineStatus, of
     browserLogStatus.value = '';
     const lines = browserLog.map(({ time, event, details, captions }) =>
       `${time} ${event} ${JSON.stringify({ ...details, captions: includeBrowserLogText.value ? captions : undefined })}`);
-    const content = ['Niusha browser speech diagnostics', ...lines, ''].join('\n');
+    const content = ['Coda browser speech diagnostics', ...lines, ''].join('\n');
     try {
       if (copy) {
         await navigator.clipboard.writeText(content);
         browserLogStatus.value = 'browserLogCopied';
       } else {
         const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-        downloadFile(blob, 'niusha-browser-speech-log.txt');
+        downloadFile(blob, 'coda-browser-speech-log.txt');
         browserLogStatus.value = 'browserLogDownloading';
       }
     } catch {
