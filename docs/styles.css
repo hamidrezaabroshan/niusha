@@ -220,8 +220,8 @@ progress { display: block; width: 100%; height: 10px; margin-block: 8px 2px; acc
 }
 .caption-entry:has(.caption-edit) { width: 100%; }
 .caption-edit textarea { min-block-size: 88px; background: var(--surface); }
-.caption-log.size-large { --caption-scale: 1.3; }
-.caption-log.size-xlarge { --caption-scale: 1.65; }
+.caption-log.size-large, .practice.size-large { --caption-scale: 1.3; }
+.caption-log.size-xlarge, .practice.size-xlarge { --caption-scale: 1.65; }
 .button.new-captions {
   position: absolute; inset-block-end: 12px; inset-inline-start: 50%; transform: translateX(-50%);
   width: max-content; max-width: calc(100% - 20px); background: var(--primary); color: var(--primary-ink); border-radius: 999px;
@@ -383,6 +383,24 @@ dialog::backdrop { background: var(--backdrop); }
   clip-path: inset(50%); white-space: nowrap; border: 0;
 }
 .menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; }
+
+/* First-run introduction. */
+.onboarding { inline-size: min(calc(100% - 24px), 520px); }
+.onboarding h2:focus { outline: none; }
+.onboarding .dialog-actions .primary { flex: 1; }
+/* Large text can make a step taller than a small phone, so its buttons stay in reach. */
+.onboarding .dialog-actions { position: sticky; inset-block-end: 0; margin-block-end: -10px; padding-block: 10px; background: var(--surface); }
+.language-buttons, .practice-replies { display: flex; flex-wrap: wrap; gap: 6px; }
+.onboarding .button[aria-pressed="true"] { background: var(--mint); color: var(--accent); border-color: currentColor; }
+.practice {
+  min-block-size: 5.6rem; padding: 10px 14px; border: 1px solid var(--line); border-radius: 13px;
+  border-inline-start: 4px solid var(--accent); background: var(--soft);
+}
+.practice.is-reply { background: var(--lavender); border-inline-start-color: var(--violet); }
+.practice-text {
+  color: var(--strong); font-weight: 650; line-height: 1.6; overflow-wrap: anywhere;
+  font-size: calc(var(--caption-scale, 1) * clamp(1.2rem, 1.05rem + .6vw, 1.48rem));
+}
 
 /* Phone: indicator on top, captions in the middle, reply at the bottom, on one screen. */
 .phone #app { display: flex; flex-direction: column; block-size: var(--app-height, 100dvh); }

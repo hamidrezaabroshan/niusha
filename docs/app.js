@@ -7,6 +7,7 @@ import { useCaptions } from './captions.js';
 import { useConversation } from './conversation.js';
 import { useGeminiKey } from './gemini-key.js';
 import { useKeyboard } from './keyboard.js';
+import { ONBOARDING_STEPS, useOnboarding } from './onboarding.js';
 import { indicatorState, usePhoneLayout } from './phone-layout.js';
 import { QUICK_REPLY_LENGTH, QUICK_REPLY_LIMIT, useQuickReplies } from './quick-replies.js';
 import { useReplySpeech } from './reply-speech.js';
@@ -72,6 +73,13 @@ createApp({
       moreDialog.value.close();
       action();
     }
+    const onboardingDialog = ref(null);
+    const {
+      onboarded, step, practiceReply, exampleShown, exampleState,
+      playExample, goToStep, openOnboarding, onboardingClosed,
+    } = useOnboarding({
+      settings, dialog: onboardingDialog, exampleText: () => t('exampleCaption'), onDone: () => savePreferences(),
+    });
     const showReplyDialog = ref(null);
     const conversationButton = ref(null);
     const installDialog = ref(null);
@@ -340,7 +348,7 @@ createApp({
           locale: locale.value, theme: theme.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
           replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, faceToFace: faceToFace.value, captionSize: captionSize.value,
           voices: { ...voiceChoices }, speechRate: speechRate.value,
-          androidContinuous: androidContinuous.value,
+          androidContinuous: androidContinuous.value, onboarded: onboarded.value,
           quickReplies: { ...customReplies },
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
         });
@@ -471,6 +479,8 @@ createApp({
         sessionStorage.removeItem(RESTORE_AFTER_REFRESH);
       } catch {}
       offerRecovery(afterRefresh);
+      // An earlier conversation comes first. Someone who has one does not need the introduction now.
+      if (!onboarded.value && !afterRefresh && !recoveryDialog.value.open) openOnboarding();
       startAutosave();
       addEventListener('pagehide', event => {
         autoSave();
@@ -483,6 +493,8 @@ createApp({
     });
 
     return {
+      onboardingDialog, ONBOARDING_STEPS, step, practiceReply, exampleShown, exampleState, indicatorState,
+      playExample, goToStep, openOnboarding, onboardingClosed,
       phone, shortScreen, indicator, actionLabel, moreDialog, fromMenu,
       t, locale, theme, mode, speechModes, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, keyboardRotated, alternativeKeys,
       faceToFace, faceText, displayReply, showReplyDialog, quickReplies, addQuickReply,

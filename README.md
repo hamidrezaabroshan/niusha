@@ -14,6 +14,7 @@ Coda دستیار ناشنوایان و کم‌شنوایان برای گفت‌
 
 - **Live captions** of what the hearing person says, updated word by word, with adjustable caption size.
 - **Edit a caption** to fix a misheard word before saving the conversation.
+- **Short introduction** on the first visit: three screens to choose language and text size, read an example caption, and try a reply. It can be skipped, and opened again from **Settings**.
 - **Speaking indicator** on phones shows when the microphone is off, ready, hearing sound, or hearing speech. The phone layout keeps captions, the reply box and quick replies on one screen. Less common tools are under **More**.
 - **Spoken replies**: type with a physical or on-screen keyboard. One **Start conversation** button starts captions and automatic reply reading together. **Stop reading** cancels the current and queued speech while the microphone stays on.
 - **Screen stays on** during a conversation, in browsers that support it.

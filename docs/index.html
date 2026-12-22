@@ -370,6 +370,73 @@
       </footer>
     </main>
 
+    <dialog ref="onboardingDialog" class="onboarding" aria-labelledby="onboarding-title" @close="onboardingClosed">
+      <div class="dialog-body">
+        <div class="dialog-title">
+          <span class="quiet">{{ t('onboardingStep').replace('{step}', step.toLocaleString(locale)).replace('{total}', ONBOARDING_STEPS.toLocaleString(locale)) }}</span>
+          <button type="button" class="button compact" @click="onboardingDialog.close()">{{ t('skip') }}</button>
+        </div>
+        <h2 id="onboarding-title" tabindex="-1">{{ t(['onboardingSetup', 'onboardingRead', 'onboardingReply'][step - 1]) }}</h2>
+        <template v-if="step === 1">
+          <p>{{ t('onboardingSetupHelp') }}</p>
+          <div class="menu-row">
+            <span>{{ t('appLanguage') }}</span>
+            <div class="language-buttons" role="group" :aria-label="t('appLanguage')">
+              <button type="button" class="button" lang="fa" :aria-pressed="locale === 'fa'" @click="locale = 'fa'">فارسی</button>
+              <button type="button" class="button" lang="en" :aria-pressed="locale === 'en'" @click="locale = 'en'">English</button>
+            </div>
+          </div>
+          <label class="field">
+            <span>{{ t('replyLanguage') }}</span>
+            <select v-model="replyLanguage">
+              <option v-for="language in languages" :key="language" :value="language">{{ t(language) }}</option>
+            </select>
+          </label>
+          <div class="menu-row">
+            <span>{{ t('textSize') }}</span>
+            <div class="size-buttons" role="group" :aria-label="t('textSize')" dir="ltr">
+              <button type="button" class="button" :disabled="captionSize === 'normal'" :aria-label="t('smaller')" @click="resizeCaptions(-1)">A−</button>
+              <button type="button" class="button" :disabled="captionSize === 'xlarge'" :aria-label="t('bigger')" @click="resizeCaptions(1)">A+</button>
+            </div>
+          </div>
+          <div class="practice" :class="'size-' + captionSize"><p class="practice-text">{{ t('exampleCaption') }}</p></div>
+        </template>
+        <template v-else-if="step === 2">
+          <p>{{ t(phone ? 'onboardingReadHelp' : 'onboardingReadHelpWide') }}</p>
+          <div v-if="phone" class="speaker" :class="'is-' + indicatorState(exampleState)">
+            <span class="speaker-ring" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0m-7 7v4"/><path v-if="exampleState === 'micOff'" d="M3 3l18 18"/></svg></span>
+            <span class="speaker-text"><strong role="status">{{ t(exampleState) }}</strong></span>
+          </div>
+          <div v-else class="status microphone-status" role="status"
+            :class="{ 'status-on': exampleState !== 'micOff', 'status-speaking': exampleState === 'speakingNow' }">
+            <span class="status-dot" aria-hidden="true"></span>{{ t(exampleState) }}
+          </div>
+          <div class="practice" :class="'size-' + captionSize">
+            <p class="practice-text">{{ exampleShown }}</p>
+          </div>
+          <button type="button" class="button" :disabled="exampleState === 'speakingNow'" @click="playExample">{{ t(exampleState === 'micOff' ? 'playExample' : 'replayExample') }}</button>
+          <p class="quiet">{{ t('exampleOnly') }}</p>
+        </template>
+        <template v-else>
+          <p>{{ t('onboardingReplyHelp') }}</p>
+          <div class="practice-replies" role="group" :aria-label="t('quickReplyMenu')" :lang="replyLanguage">
+            <button v-for="phrase in quickReplies.slice(0, 4)" :key="phrase" type="button" class="button" dir="auto"
+              :aria-pressed="practiceReply === phrase" @click="practiceReply = phrase">{{ phrase }}</button>
+          </div>
+          <div class="practice is-reply" :class="'size-' + captionSize" role="status">
+            <p v-if="practiceReply" class="practice-text" dir="auto" :lang="replyLanguage">{{ practiceReply }}</p>
+            <p v-else class="quiet">{{ t('practiceEmpty') }}</p>
+          </div>
+          <p class="quiet">{{ t('practiceDone') }}</p>
+        </template>
+        <div class="dialog-actions">
+          <button v-if="step > 1" type="button" class="button" @click="goToStep(step - 1)">{{ t('back') }}</button>
+          <button type="button" class="button primary"
+            @click="step < ONBOARDING_STEPS ? goToStep(step + 1) : onboardingDialog.close()">{{ t(step < ONBOARDING_STEPS ? 'next' : 'onboardingFinish') }}</button>
+        </div>
+      </div>
+    </dialog>
+
     <dialog ref="moreDialog" aria-labelledby="more-title">
       <div class="dialog-body">
         <div class="dialog-title"><h2 id="more-title">{{ t('more') }}</h2>
@@ -512,6 +579,7 @@
           <p class="quiet" role="status">{{ browserLogStatus ? t(browserLogStatus) : '' }}</p>
         </details>
         <div class="dialog-actions">
+          <button type="button" class="button plain" @click="settingsDialog.close(); openOnboarding()">{{ t('onboardingReplay') }}</button>
           <button v-if="!appInstalled" type="button" class="button plain" @click="installApp">{{ t('installApp') }}</button>
         </div>
         <p class="credits">
