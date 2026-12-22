@@ -244,7 +244,7 @@ test('one ordered conversation can be exported together or by speaker', async t 
 });
 
 const env = { PAGES_ORIGIN: 'https://example.github.io' };
-const api = (operation, body, origin = env.PAGES_ORIGIN) => new Request(`https://niusha.example/api/${operation}`, {
+const api = (operation, body, origin = env.PAGES_ORIGIN) => new Request(`https://coda.example/api/${operation}`, {
   method: 'POST',
   headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Gemini-Key': 'synthetic_test_key' },
   body: JSON.stringify(body),
@@ -255,7 +255,7 @@ test('Worker validates the origin, route, and text limit before using Gemini', a
   const untrusted = await worker.fetch(api('correct', { text: 'سلام' }, 'https://untrusted.example'), env);
   const oversized = await worker.fetch(api('correct', { text: 'آ'.repeat(REWRITE_LIMIT + 1) }), env);
   const unknown = await worker.fetch(api('arbitrary', {}), env);
-  const preflight = await worker.fetch(new Request('https://niusha.example/api/correct', {
+  const preflight = await worker.fetch(new Request('https://coda.example/api/correct', {
     method: 'OPTIONS', headers: { Origin: env.PAGES_ORIGIN },
   }), env);
   assert.equal(untrusted.status, 403);
