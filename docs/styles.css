@@ -258,6 +258,10 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 .quick-reply-list { max-block-size: min(45dvh, 330px); overflow: auto; }
 .quick-reply-list .button { justify-content: flex-start; text-align: start; }
 .quick-reply-list .edit-phrases { color: var(--accent); border-style: dashed; }
+.place {
+  min-block-size: 44px; padding: 6px 12px; border: 1px solid var(--control); border-radius: 12px;
+  background: var(--surface); color: var(--ink); font-size: .94rem; font-weight: 700; cursor: pointer;
+}
 .phrase-row { display: flex; gap: 8px; }
 .phrase-row input { flex: 1; min-inline-size: 0; }
 .keyboard { display: grid; gap: 4px; padding: 5px; border-radius: 13px; background: var(--soft); border: 1px solid var(--line); }
@@ -475,6 +479,7 @@ dialog::backdrop { background: var(--backdrop); }
 }
 .reply-chips { display: flex; gap: 8px; overflow-x: auto; margin-inline: -16px; padding: 3px 16px; scrollbar-width: none; }
 .reply-chips .button { flex: none; max-inline-size: none; white-space: nowrap; border-radius: 999px; border-color: transparent; background: var(--lavender); color: var(--violet); font-size: .96rem; }
+.reply-chips .place { flex: none; border-radius: 999px; }
 .reply-chips .edit-phrases { background: none; color: var(--accent); }
 .phone .composer { display: flex; align-items: flex-end; border: 1.5px solid var(--control); border-radius: 26px; background: var(--soft); padding: 2px; }
 .phone .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent); }
