@@ -18,7 +18,7 @@ export async function browserCaptions(language, callbacks, signal, androidContin
   const log = debug || callbacks.diagnostic ? (event, details, captions) => {
     const entry = { attempt, elapsedMs: Math.round(performance.now() - openedAt), ...details };
     callbacks.diagnostic?.(event, entry, captions);
-    if (debug) console.info('[Niusha Web Speech]', event, entry);
+    if (debug) console.info('[Coda Web Speech]', event, entry);
   } : undefined;
 
   if (!Recognition) {

@@ -1,3 +1,5 @@
+// Browser storage and model cache names keep the app's former name, Niusha. Renaming them would
+// lose saved settings, keys and conversations, and download the speech models again.
 const RECOVERY_KEY = 'niusha:conversation:v1';
 const RECOVERY_PREFIX = 'niusha:conversation:v2:';
 const SETTINGS_KEY = 'niusha:settings:v1';

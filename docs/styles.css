@@ -214,6 +214,12 @@ progress { display: block; width: 100%; height: 10px; margin-block: 8px 2px; acc
   font-size: calc(var(--caption-scale, 1) * clamp(1.2rem, 1.05rem + .6vw, 1.48rem)); line-height: 1.65;
   font-weight: 640; white-space: pre-wrap; text-align: start;
 }
+.edit-caption {
+  min-block-size: 44px; min-inline-size: 44px; padding: 0; border: 0; background: none; color: var(--accent);
+  font-size: .86rem; font-weight: 700; text-align: start; text-decoration: underline; text-underline-offset: 3px;
+}
+.caption-entry:has(.caption-edit) { width: 100%; }
+.caption-edit textarea { min-block-size: 88px; background: var(--surface); }
 .caption-log.size-large { --caption-scale: 1.3; }
 .caption-log.size-xlarge { --caption-scale: 1.65; }
 .button.new-captions {
@@ -236,7 +242,7 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 .read-button:not(:disabled) { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
 .button.read-button:not(:disabled):hover { background: var(--primary-hover); }
 .playback .button:disabled, .conversation-footer .button:disabled { border-color: var(--line); }
-.conversation-footer .button { margin-inline-end: auto; }
+.conversation-footer > .button + .quiet { margin-inline-start: auto; }
 
 .keyboard-toggle[aria-expanded="true"], .keyboard-rotate[aria-pressed="true"], .quick-replies[open] > summary { background: var(--mint); color: var(--accent); }
 .quick-replies { margin-inline-start: auto; position: relative; }
@@ -249,6 +255,9 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 .quick-reply-list { max-block-size: min(45dvh, 330px); overflow: auto; }
 .quick-reply-list .button { justify-content: flex-start; text-align: start; }
+.quick-reply-list .edit-phrases { color: var(--accent); border-style: dashed; }
+.phrase-row { display: flex; gap: 8px; }
+.phrase-row input { flex: 1; min-inline-size: 0; }
 .keyboard { display: grid; gap: 4px; padding: 5px; border-radius: 13px; background: var(--soft); border: 1px solid var(--line); }
 .keyboard.rotated { transform: rotate(180deg); }
 .key-row { display: flex; justify-content: center; gap: 4px; }

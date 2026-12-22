@@ -32,7 +32,8 @@ export default {
     const url = new URL(request.url);
     const operation = url.pathname.slice('/api/'.length);
     const origin = request.headers.get('Origin');
-    const allowed = !origin || origin === url.origin || origin === env.PAGES_ORIGIN;
+    // Browsers send Origin on every POST, so a request without one is not from the app.
+    const allowed = Boolean(origin) && (origin === url.origin || origin === env.PAGES_ORIGIN);
     const headers = {
       'Cache-Control': 'no-store, private',
       'X-Content-Type-Options': 'nosniff',

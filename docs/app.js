@@ -7,11 +7,13 @@ import { useCaptions } from './captions.js';
 import { useConversation } from './conversation.js';
 import { useGeminiKey } from './gemini-key.js';
 import { useKeyboard } from './keyboard.js';
+import { QUICK_REPLY_LENGTH, QUICK_REPLY_LIMIT, useQuickReplies } from './quick-replies.js';
 import { useReplySpeech } from './reply-speech.js';
 import { useRewrites } from './rewrites.js';
 import { tinyAvaVoices } from './tiny-ava.js';
 import { offerAppInstallation, monitorAppUpdates } from './pwa.js';
 import { loadSettings, saveSettings } from './storage.js';
+import { createWakeLock } from './wake-lock.js';
 
 const { computed, createApp, nextTick, onMounted, reactive, ref, shallowRef, watch } = globalThis.Vue;
 const RESTORE_AFTER_REFRESH = 'niusha:restore-after-refresh';
@@ -78,9 +80,14 @@ createApp({
       captionSize.value = captionSizes[captionSizes.indexOf(captionSize.value) + step];
       nextTick(scrollTranscript);
     }
+    // The caption being corrected by hand, if any.
+    const captionEdit = reactive({ id: null, text: '' });
     const geminiDialog = ref(null);
     const saveDialog = ref(null);
     const recoveryDialog = ref(null);
+    const newConversationDialog = ref(null);
+    // The reply removed by Clear reply, kept until the next edit so it can be put back.
+    const clearedReply = ref('');
     const installedVoices = shallowRef([]);
     const browserReplyFallback = computed(() => mode.value === 'browser'
       && !matchVoices(installedVoices.value, replyLanguage.value).length);
@@ -137,9 +144,9 @@ createApp({
       },
     });
     const {
-      turns, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
+      turns, editTurn, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
       newTurnsBelow, scrollTranscript, transcriptScrolled, showNewestTurns,
-      addTurn, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
+      addTurn, clearTurns, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
       openSave, exportConversation,
     } = useConversation({
       t, transcriptLog, saveDialog, recoveryDialog,
@@ -165,6 +172,7 @@ createApp({
     watch(() => voiceStatus.value === 'reading', clearActivity, { flush: 'sync' });
     const conversationActive = computed(() => liveSpeech.value
       || !['micOff', 'finishingCaptions'].includes(listening.value));
+    watch(conversationActive, createWakeLock());
     const readingActive = computed(() => ['preparing', 'reading'].includes(voiceStatus.value));
     const canReadManually = computed(() => !liveSpeech.value && !readingActive.value && Boolean(draft.value.trim()));
     const captionStatus = computed(() => {
@@ -187,7 +195,13 @@ createApp({
     const faceText = computed(() => speakingText.value
       || turns.value.findLast(turn => turn.side === 'reply')?.text || '');
     const displayReply = computed(() => draft.value.trim() || faceText.value);
-    const quickReplies = computed(() => messages[replyLanguage.value === 'fa-IR' ? 'fa' : 'en'].quickReplies);
+    const quickRepliesDialog = ref(null);
+    const {
+      customReplies, quickReplies, phraseRows, editQuickReplies, addPhrase, removePhrase, resetPhrases, savePhrases,
+    } = useQuickReplies({
+      replyLanguage, saved: settings.quickReplies, dialog: quickRepliesDialog,
+      defaults: language => messages[language === 'fa-IR' ? 'fa' : 'en'].quickReplies,
+    });
     const { alternativeKeys, keyboardRows, pressKey } = useKeyboard({ editor, replyLanguage, changeDraft });
     const {
       simplify, correct, simplifiedCaptions,
@@ -212,6 +226,35 @@ createApp({
       }
     }
 
+    function startNewConversation() {
+      stopConversation();
+      cancelSimplification();
+      simplifiedCaptions.clear();
+      changeDraft('', false);
+      clearedReply.value = '';
+      clearTurns();
+      newConversationDialog.value.close();
+      editor.value.focus();
+    }
+
+    function saveBeforeClearing() {
+      newConversationDialog.value.close();
+      openSave();
+    }
+
+    function clearReply() {
+      const removed = draft.value;
+      stopReading();
+      changeDraft('', false);
+      clearedReply.value = removed;
+      editor.value.focus();
+    }
+
+    function undoClearReply() {
+      changeDraft(clearedReply.value, false);
+      editor.value.focus();
+    }
+
     async function stopCurrentReply(event) {
       const dialog = event.currentTarget.closest('dialog');
       stopReading();
@@ -230,6 +273,24 @@ createApp({
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
       });
+    }
+
+    function openCaptionEdit(turn) {
+      captionEdit.id = turn.id;
+      captionEdit.text = turn.text;
+      nextTick(() => document.getElementById('caption-edit')?.focus());
+    }
+
+    function closeCaptionEdit(save) {
+      const { id, text } = captionEdit;
+      if (save && !text.trim()) return;
+      if (save && editTurn(id, text)) {
+        // A simplified version of the old words no longer matches.
+        if (simplify.id === id) cancelSimplification();
+        simplifiedCaptions.delete(id);
+      }
+      captionEdit.id = null;
+      nextTick(() => document.getElementById(`edit-caption-${id}`)?.focus({ preventScroll: true }));
     }
 
     async function prepareOfflineModels() {
@@ -266,6 +327,7 @@ createApp({
           replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, faceToFace: faceToFace.value, captionSize: captionSize.value,
           voices: { ...voiceChoices }, speechRate: speechRate.value,
           androidContinuous: androidContinuous.value,
+          quickReplies: { ...customReplies },
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
         });
         settingsError.value = '';
@@ -303,7 +365,7 @@ createApp({
       }
       function apply() {
         if (conversationActive.value || listening.value !== 'micOff' || readingActive.value ||
-            saving.value || keyBusy.value || simplify.pending || correct.pending || correct.suggestion ||
+            turns.value.some(turn => turn.id === captionEdit.id) || saving.value || keyBusy.value || simplify.pending || correct.pending || correct.suggestion ||
             ['offlineChecking', 'offlineDownloading'].includes(offlineStatus.value) ||
             document.querySelector('dialog[open], .quick-replies[open]') ||
             (document.hasFocus() && document.activeElement === editor.value)) {
@@ -340,6 +402,7 @@ createApp({
     }
     systemDark.addEventListener('change', applyTheme);
     watch(theme, applyTheme, { immediate: true });
+    watch(draft, () => { clearedReply.value = ''; }, { flush: 'sync' });
     watch(faceToFace, enabled => {
       if (!enabled) keyboardRotated.value = false;
     });
@@ -376,6 +439,7 @@ createApp({
     watch(speechRate, savePreferences);
     watch([locale, theme, mode, spoken, androidContinuous, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
     watch(voiceChoices, savePreferences, { deep: true });
+    watch(customReplies, savePreferences, { deep: true });
 
     onMounted(async () => {
       monitorAppUpdates(status => { shellStatus.value = status; }, scheduleUpdate);
@@ -406,11 +470,14 @@ createApp({
     return {
       t, locale, theme, mode, speechModes, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, keyboardRotated, alternativeKeys,
       faceToFace, faceText, displayReply, showReplyDialog, quickReplies, addQuickReply,
+      quickRepliesDialog, phraseRows, editQuickReplies, addPhrase, removePhrase, resetPhrases, savePhrases,
+      QUICK_REPLY_LENGTH, QUICK_REPLY_LIMIT,
       captionSizes, captionSize, newTurnsBelow, transcriptScrolled, showNewestTurns, voiceOptions, selectedVoice,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, draft, editor, transcriptLog, settingsDialog,
       conversationActive, conversationBlocked, conversationAction, conversationButton, changeConversation, captionStatus,
       geminiDialog, saveDialog, recoveryDialog, listening, listeningError, listeningNotice, interim, detected, voiceStatus,
       installDialog, appInstalled, shellStatus, installApp, showCard, cardText, rotated, resizeCaptions,
+      captionEdit, openCaptionEdit, closeCaptionEdit,
       offlineStatus, offlineStatusLabel, updatingOfflineModel, downloadedAssets, offlineAssetCount, offlineBlocked, prepareOfflineModels,
       replyMode, speechRates, speechRate,
       speechError, browserReplyFallback, replyOfflineBlocked, browserRecognitionAvailable: Boolean(Recognition),
@@ -423,6 +490,7 @@ createApp({
       readNow, stopCurrentReply, input, compositionEnd, compositionStart,
       pressKey, cancelSimplification, cancelCorrection, simplifyCaption, correctReply, applySuggestion,
       resolveRecovery, openSave, exportConversation, updateKey,
+      newConversationDialog, startNewConversation, saveBeforeClearing, clearedReply, clearReply, undoClearReply,
     };
   },
 }).mount('#app');

@@ -79,7 +79,7 @@ test('browser captions retain interrupted speech and drain the final result on s
       'restart scheduled', 'start requested', 'audiostart', 'result', 'stop requested', 'result', 'end',
       'session closed',
     ]);
-    assert.ok(entries.every(([prefix]) => prefix === '[Niusha Web Speech]'));
+    assert.ok(entries.every(([prefix]) => prefix === '[Coda Web Speech]'));
     assert.equal(entries[7][2].code, 'no-speech');
     assert.equal(entries[11][2].attempt, 2);
     assert.doesNotMatch(JSON.stringify(entries), /old guess|revised words|last sentence/);

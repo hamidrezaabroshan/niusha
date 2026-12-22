@@ -191,6 +191,34 @@ test('independent tabs recover their own drafts and can select an older copy', a
   assert.deepEqual(listRecoveries().map(copy => copy.draft).sort(), ['Edited first draft', 'First draft', 'Second draft']);
 });
 
+test('a new conversation removes the old recovery copy and keeps later turns separate', async t => {
+  const storage = {
+    getItem(key) { return this[key] ?? null; },
+    setItem(key, value) { this[key] = value; },
+    removeItem(key) { delete this[key]; },
+  };
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  const ref = value => ({ value });
+  globalThis.Vue = { ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };
+  t.after(() => {
+    delete globalThis.Vue;
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+    else delete globalThis.localStorage;
+  });
+  const { useConversation } = await import('../docs/conversation.js');
+  const conversation = useConversation({ transcriptLog: ref(null) });
+  conversation.addTurn('caption', 'Private words');
+  assert.equal(conversation.autoSave(), true);
+  const [{ id }] = conversation.turns.value;
+  conversation.clearTurns();
+  assert.deepEqual(conversation.turns.value, []);
+  assert.deepEqual(listRecoveries(), []);
+  assert.ok(!JSON.stringify(storage).includes('Private words'));
+  conversation.addTurn('caption', 'Next person');
+  assert.notEqual(conversation.turns.value[0].id, id);
+});
+
 test('one ordered conversation can be exported together or by speaker', async t => {
   const ref = value => ({ value });
   globalThis.Vue = { ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };
@@ -222,6 +250,14 @@ test('one ordered conversation can be exported together or by speaker', async t 
   assert.equal(log.scrollTop, log.scrollHeight);
   assert.deepEqual(conversation.turns.value.map(turn => turn.side), ['caption', 'reply', 'caption']);
 
+  const [heard] = conversation.turns.value;
+  assert.equal(conversation.editTurn(heard.id, '   '), false);
+  assert.equal(conversation.editTurn(999, 'Unknown turn'), false);
+  assert.equal(heard.text, 'Did you get my message?');
+  assert.equal(conversation.editTurn(heard.id, ' Did you get my massage? '), true);
+  assert.equal(heard.text, 'Did you get my massage?');
+  assert.equal(conversation.editTurn(heard.id, 'Did you get my message?'), true);
+
   conversation.openSave();
   assert.equal(conversation.exportScope.value, 'all');
   await conversation.exportConversation();
@@ -244,7 +280,7 @@ test('one ordered conversation can be exported together or by speaker', async t 
 });
 
 const env = { PAGES_ORIGIN: 'https://example.github.io' };
-const api = (operation, body, origin = env.PAGES_ORIGIN) => new Request(`https://niusha.example/api/${operation}`, {
+const api = (operation, body, origin = env.PAGES_ORIGIN) => new Request(`https://coda.example/api/${operation}`, {
   method: 'POST',
   headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Gemini-Key': 'synthetic_test_key' },
   body: JSON.stringify(body),
@@ -253,12 +289,18 @@ const api = (operation, body, origin = env.PAGES_ORIGIN) => new Request(`https:/
 test('Worker validates the origin, route, and text limit before using Gemini', async t => {
   const upstream = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected call'); });
   const untrusted = await worker.fetch(api('correct', { text: 'سلام' }, 'https://untrusted.example'), env);
+  const missing = api('correct', { text: 'سلام' });
+  missing.headers.delete('Origin');
+  const withoutOrigin = await worker.fetch(missing, env);
+  const sameOrigin = await worker.fetch(api('correct', {}, new URL(missing.url).origin), env);
   const oversized = await worker.fetch(api('correct', { text: 'آ'.repeat(REWRITE_LIMIT + 1) }), env);
   const unknown = await worker.fetch(api('arbitrary', {}), env);
-  const preflight = await worker.fetch(new Request('https://niusha.example/api/correct', {
+  const preflight = await worker.fetch(new Request('https://coda.example/api/correct', {
     method: 'OPTIONS', headers: { Origin: env.PAGES_ORIGIN },
   }), env);
   assert.equal(untrusted.status, 403);
+  assert.equal(withoutOrigin.status, 403);
+  assert.notEqual(sameOrigin.status, 403);
   assert.equal(untrusted.headers.get('Access-Control-Allow-Origin'), null);
   assert.equal(oversized.status, 413);
   assert.equal(unknown.status, 404);
