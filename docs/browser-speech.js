@@ -392,7 +392,7 @@ export function browserVoice(language, voiceURI) {
 // Chrome can garbage-collect an utterance that nothing references, and then never reports its end.
 const speaking = new Set();
 
-export function browserRead(text, language, signal, started, voiceURI) {
+export function browserRead(text, language, signal, started, voiceURI, rate = 1) {
   if (!globalThis.speechSynthesis || !globalThis.SpeechSynthesisUtterance) throw new Error('speech_missing');
   const voice = browserVoice(language, voiceURI);
   if (!voice) throw new Error('voice_missing');
@@ -402,6 +402,7 @@ export function browserRead(text, language, signal, started, voiceURI) {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.voice = voice;
     utterance.lang = language;
+    utterance.rate = rate;
     speaking.add(utterance);
     let keepAlive;
     let deadline;
@@ -429,6 +430,6 @@ export function browserRead(text, language, signal, started, voiceURI) {
       cleanup();
       synthesis.cancel();
       reject(new Error('speech_timeout'));
-    }, 10_000 + Array.from(text).length * 300);
+    }, 10_000 + Array.from(text).length * 300 / Math.min(rate, 1));
   });
 }

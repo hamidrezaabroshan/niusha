@@ -409,6 +409,13 @@
               <option v-for="option in voiceOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
             </select>
           </label>
+          <label class="field settings-voice">
+            <span>{{ t('speechRate') }}</span>
+            <select v-model="speechRate" :disabled="replyMode !== 'browser'" aria-describedby="speech-rate-hint">
+              <option v-for="(rate, label) in speechRates" :key="label" :value="rate">{{ t(label) }}</option>
+            </select>
+            <small v-show="replyMode !== 'browser'" id="speech-rate-hint" class="quiet">{{ t('rateBrowserOnly') }}</small>
+          </label>
         </div>
         <details class="settings-advanced" :open="mode === 'gemini'">
           <summary>Gemini</summary>
