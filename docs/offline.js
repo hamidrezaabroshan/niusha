@@ -10,7 +10,7 @@ const paths = [
   'gemini.js', 'gemini-key.js', 'gemini-live.js', 'i18n.js', 'keyboard.js', 'microphone.js', 'pcm-worklet.js',
   'offline-models.js', 'pwa.js', 'reply-speech.js', 'rewrites.js', 'shenava.js', 'shenava-worker.js',
   'speech-text.js', 'storage.js', 'styles.css', 'tiny-ava.js', 'tiny-ava-worker.js', 'manifest.webmanifest', 'icon-192.png',
-  'icon-512.png', 'vendor/vue-3.5.46.global.prod.js', 'vendor/vazirmatn.woff2',
+  'icon-512.png', 'vendor/vue-3.5.46.global.prod.js', 'vendor/vazirmatn.woff2', 'wake-lock.js',
 ];
 const urls = new Set(paths.map(path => new URL(path, start).href));
 
