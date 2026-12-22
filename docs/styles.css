@@ -249,6 +249,9 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 .quick-reply-list { max-block-size: min(45dvh, 330px); overflow: auto; }
 .quick-reply-list .button { justify-content: flex-start; text-align: start; }
+.quick-reply-list .edit-phrases { color: var(--accent); border-style: dashed; }
+.phrase-row { display: flex; gap: 8px; }
+.phrase-row input { flex: 1; min-inline-size: 0; }
 .keyboard { display: grid; gap: 4px; padding: 5px; border-radius: 13px; background: var(--soft); border: 1px solid var(--line); }
 .keyboard.rotated { transform: rotate(180deg); }
 .key-row { display: flex; justify-content: center; gap: 4px; }

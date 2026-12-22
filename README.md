@@ -15,6 +15,7 @@
 - **Live captions** of what the hearing person says, updated word by word, with adjustable caption size.
 - **Spoken replies**: type with a physical or on-screen keyboard. One **Start conversation** button starts captions and automatic reply reading together. **Stop reading** cancels the current and queued speech while the microphone stays on.
 - **Three speech modes**: **Offline speech** (Shenava captions and Tiny-Ava voices, running in the browser after a one-time download), **Browser speech**, and **Gemini speech**.
+- **Quick replies** for common phrases. **Edit quick replies** saves your own list for each reply language in this browser.
 - **Optional Gemini rewrites**: simplify a caption or correct a reply, sent only when you ask, using your own Gemini API key.
 - **Save conversation** as a UTF-8 text file. Export both sides together, captions only, or spoken replies only. Automatic crash recovery keeps both sides and the draft.
 - **Install app** to use Niusha from your home screen, including offline.
