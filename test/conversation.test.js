@@ -191,6 +191,34 @@ test('independent tabs recover their own drafts and can select an older copy', a
   assert.deepEqual(listRecoveries().map(copy => copy.draft).sort(), ['Edited first draft', 'First draft', 'Second draft']);
 });
 
+test('a new conversation removes the old recovery copy and keeps later turns separate', async t => {
+  const storage = {
+    getItem(key) { return this[key] ?? null; },
+    setItem(key, value) { this[key] = value; },
+    removeItem(key) { delete this[key]; },
+  };
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  const ref = value => ({ value });
+  globalThis.Vue = { ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };
+  t.after(() => {
+    delete globalThis.Vue;
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+    else delete globalThis.localStorage;
+  });
+  const { useConversation } = await import('../docs/conversation.js');
+  const conversation = useConversation({ transcriptLog: ref(null) });
+  conversation.addTurn('caption', 'Private words');
+  assert.equal(conversation.autoSave(), true);
+  const [{ id }] = conversation.turns.value;
+  conversation.clearTurns();
+  assert.deepEqual(conversation.turns.value, []);
+  assert.deepEqual(listRecoveries(), []);
+  assert.ok(!JSON.stringify(storage).includes('Private words'));
+  conversation.addTurn('caption', 'Next person');
+  assert.notEqual(conversation.turns.value[0].id, id);
+});
+
 test('one ordered conversation can be exported together or by speaker', async t => {
   const ref = value => ({ value });
   globalThis.Vue = { ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };

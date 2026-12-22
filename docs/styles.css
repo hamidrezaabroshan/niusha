@@ -236,7 +236,7 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 .read-button:not(:disabled) { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
 .button.read-button:not(:disabled):hover { background: var(--primary-hover); }
 .playback .button:disabled, .conversation-footer .button:disabled { border-color: var(--line); }
-.conversation-footer .button { margin-inline-end: auto; }
+.conversation-footer > .button + .quiet { margin-inline-start: auto; }
 
 .keyboard-toggle[aria-expanded="true"], .keyboard-rotate[aria-pressed="true"], .quick-replies[open] > summary { background: var(--mint); color: var(--accent); }
 .quick-replies { margin-inline-start: auto; position: relative; }
