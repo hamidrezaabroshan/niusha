@@ -537,6 +537,14 @@ dialog::backdrop { background: var(--backdrop); }
 [aria-checked="true"] > .switch { background: var(--accent); border-color: var(--accent); }
 [aria-checked="true"] > .switch::before { margin-inline-start: auto; background: var(--surface); }
 
+.history-list { margin: 0; padding: 0; list-style: none; }
+.history-list li + li { border-block-start: 1px solid var(--line); }
+.history-list span { min-inline-size: 0; }
+.history-list small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.history-turns { display: grid; gap: 14px; }
+.phone .history-turns .caption-entry:not(.is-reply) { background: var(--soft); }
+.history-dialog h2:focus { outline: none; }
+
 /* Every state has its own outline, so it does not depend on colour or motion. */
 .speaker { display: flex; align-items: center; gap: 12px; min-block-size: 48px; }
 .speaker-text strong { display: block; color: var(--strong); font-size: 1.02rem; line-height: 1.3; }

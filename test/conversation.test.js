@@ -157,7 +157,7 @@ test('independent tabs recover their own drafts and can select an older copy', a
   const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
   const ref = value => ({ value });
-  globalThis.Vue = { ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };
+  globalThis.Vue = { ref, shallowRef: ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };
   t.after(() => {
     delete globalThis.Vue;
     if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
@@ -200,7 +200,7 @@ test('a new conversation removes the old recovery copy and keeps later turns sep
   const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
   const ref = value => ({ value });
-  globalThis.Vue = { ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };
+  globalThis.Vue = { ref, shallowRef: ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };
   t.after(() => {
     delete globalThis.Vue;
     if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
@@ -221,7 +221,7 @@ test('a new conversation removes the old recovery copy and keeps later turns sep
 
 test('one ordered conversation can be exported together or by speaker', async t => {
   const ref = value => ({ value });
-  globalThis.Vue = { ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };
+  globalThis.Vue = { ref, shallowRef: ref, computed: fn => ({ get value() { return fn(); } }), nextTick: fn => fn() };
   const files = [];
   globalThis.showSaveFilePicker = async ({ suggestedName }) => ({
     createWritable: async () => ({

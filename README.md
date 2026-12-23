@@ -25,6 +25,7 @@ Coda دستیار ناشنوایان و کم‌شنوایان برای گفت‌
 - **Optional Gemini rewrites**: simplify a caption or correct a reply, sent only when you ask, using your own Gemini API key.
 - **New conversation** clears both sides after offering to save. **Clear reply** empties the reply box and can be undone.
 - **Save conversation** as a UTF-8 text file. Export both sides together, captions only, or spoken replies only. Automatic crash recovery keeps both sides and the draft.
+- **Earlier conversations** (off by default) keeps conversations on this device so you can read, search, save or delete them later. The text stays in this browser and is never uploaded. Turn it on in **Earlier conversations**, next to **New conversation**.
 - **Install app** to use Coda from your home screen, including offline.
 
 ## How to use
