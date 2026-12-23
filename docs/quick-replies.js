@@ -1,7 +1,8 @@
-// Quick replies for each reply language: the built-in list until the user saves their own.
+// Quick replies for each reply language and place: the built-in list until the user saves their own.
 const { computed, nextTick, reactive, ref } = globalThis.Vue;
 export const QUICK_REPLY_LIMIT = 20;
 export const QUICK_REPLY_LENGTH = 200;
+export const PLACES = ['general', 'doctor', 'bank', 'shop', 'taxi', 'school'];
 
 export function cleanReplies(list) {
   if (!Array.isArray(list)) return [];
@@ -10,13 +11,17 @@ export function cleanReplies(list) {
   return [...new Set(phrases)].slice(0, QUICK_REPLY_LIMIT);
 }
 
-export function useQuickReplies({ replyLanguage, saved, defaults, dialog }) {
+export function useQuickReplies({ replyLanguage, savedPlace, saved, defaults, dialog }) {
+  const place = ref(PLACES.includes(savedPlace) ? savedPlace : 'general');
+  // General lists keep the plain language as their key, as saved before places were added.
+  const listKey = computed(() => place.value === 'general' ? replyLanguage.value : `${replyLanguage.value}:${place.value}`);
+  const builtIn = () => defaults(replyLanguage.value, place.value);
   const customReplies = reactive({});
   for (const [language, list] of Object.entries(saved ?? {})) {
     const phrases = cleanReplies(list);
     if (phrases.length) customReplies[language] = phrases;
   }
-  const quickReplies = computed(() => customReplies[replyLanguage.value] ?? defaults(replyLanguage.value));
+  const quickReplies = computed(() => customReplies[listKey.value] ?? builtIn());
   // Rows have ids so removing one keeps focus and text on the others.
   const phraseRows = ref([]);
   let nextRow = 1;
@@ -39,19 +44,19 @@ export function useQuickReplies({ replyLanguage, saved, defaults, dialog }) {
   }
 
   function resetPhrases() {
-    phraseRows.value = defaults(replyLanguage.value).map(row);
+    phraseRows.value = builtIn().map(row);
   }
 
   // Saving the built-in list, or an empty one, goes back to the defaults.
   function savePhrases() {
     const phrases = cleanReplies(phraseRows.value.map(phrase => phrase.text));
-    if (!phrases.length || phrases.join('\n') === defaults(replyLanguage.value).join('\n')) {
-      delete customReplies[replyLanguage.value];
+    if (!phrases.length || phrases.join('\n') === builtIn().join('\n')) {
+      delete customReplies[listKey.value];
     } else {
-      customReplies[replyLanguage.value] = phrases;
+      customReplies[listKey.value] = phrases;
     }
     dialog.value.close();
   }
 
-  return { customReplies, quickReplies, phraseRows, editQuickReplies, addPhrase, removePhrase, resetPhrases, savePhrases };
+  return { place, customReplies, quickReplies, phraseRows, editQuickReplies, addPhrase, removePhrase, resetPhrases, savePhrases };
 }

@@ -9,7 +9,7 @@ import { useGeminiKey } from './gemini-key.js';
 import { useKeyboard } from './keyboard.js';
 import { ONBOARDING_STEPS, useOnboarding } from './onboarding.js';
 import { indicatorState, usePhoneLayout } from './phone-layout.js';
-import { QUICK_REPLY_LENGTH, QUICK_REPLY_LIMIT, useQuickReplies } from './quick-replies.js';
+import { PLACES, QUICK_REPLY_LENGTH, QUICK_REPLY_LIMIT, useQuickReplies } from './quick-replies.js';
 import { useReplySpeech } from './reply-speech.js';
 import { useRewrites } from './rewrites.js';
 import { tinyAvaVoices } from './tiny-ava.js';
@@ -226,10 +226,13 @@ createApp({
     const displayReply = computed(() => draft.value.trim() || faceText.value);
     const quickRepliesDialog = ref(null);
     const {
-      customReplies, quickReplies, phraseRows, editQuickReplies, addPhrase, removePhrase, resetPhrases, savePhrases,
+      place, customReplies, quickReplies, phraseRows, editQuickReplies, addPhrase, removePhrase, resetPhrases, savePhrases,
     } = useQuickReplies({
-      replyLanguage, saved: settings.quickReplies, dialog: quickRepliesDialog,
-      defaults: language => messages[language === 'fa-IR' ? 'fa' : 'en'].quickReplies,
+      replyLanguage, savedPlace: settings.place, saved: settings.quickReplies, dialog: quickRepliesDialog,
+      defaults(language, chosen) {
+        const { quickReplies: general, placeReplies } = messages[language === 'fa-IR' ? 'fa' : 'en'];
+        return placeReplies[chosen] ?? general;
+      },
     });
     const { alternativeKeys, keyboardRows, pressKey } = useKeyboard({ editor, replyLanguage, changeDraft });
     const {
@@ -360,7 +363,7 @@ createApp({
           vibrate: vibrateEnabled.value,
           voices: { ...voiceChoices }, speechRate: speechRate.value,
           androidContinuous: androidContinuous.value, onboarded: onboarded.value,
-          quickReplies: { ...customReplies },
+          quickReplies: { ...customReplies }, place: place.value,
           simplifyEnabled: simplifyEnabled.value, correctEnabled: correctEnabled.value,
         });
         settingsError.value = '';
@@ -471,7 +474,7 @@ createApp({
       conversationButton.value?.focus({ preventScroll: true });
     });
     watch(replyMode, stopLiveSpeech, { flush: 'sync' });
-    watch(speechRate, savePreferences);
+    watch([speechRate, place], savePreferences);
     watch([locale, theme, mode, spoken, androidContinuous, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
     watch(voiceChoices, savePreferences, { deep: true });
     watch(customReplies, savePreferences, { deep: true });
@@ -516,7 +519,7 @@ createApp({
       t, locale, theme, mode, speechModes, spoken, replyLanguage, simplifyEnabled, correctEnabled, keyboardVisible, keyboardRotated, alternativeKeys,
       faceToFace, faceText, displayReply, showReplyDialog, quickReplies, addQuickReply,
       quickRepliesDialog, phraseRows, editQuickReplies, addPhrase, removePhrase, resetPhrases, savePhrases,
-      QUICK_REPLY_LENGTH, QUICK_REPLY_LIMIT,
+      QUICK_REPLY_LENGTH, QUICK_REPLY_LIMIT, PLACES, place,
       captionSizes, captionSize, newTurnsBelow, transcriptScrolled, showNewestTurns, voiceOptions, selectedVoice,
       keyboardRows, languages, spokenLanguages, languageLabel, turns, draft, editor, transcriptLog, settingsDialog,
       conversationActive, conversationBlocked, conversationAction, conversationButton, changeConversation, captionStatus,

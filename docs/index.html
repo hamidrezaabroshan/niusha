@@ -269,6 +269,9 @@
             <p v-if="speakingText" class="spoken-preview" dir="auto" :lang="replyLanguage">{{ speakingText }}</p>
           </div>
           <div v-if="phone && !shortScreen && !(smallScreen && keyboardVisible)" class="reply-chips" role="group" :aria-label="t('quickReplyMenu')">
+            <select v-model="place" class="place" :lang="locale" :aria-label="t('placeLabel')">
+              <option v-for="choice in PLACES" :key="choice" :value="choice">{{ t('placeNames')[choice] }}</option>
+            </select>
             <button v-for="phrase in quickReplies" :key="phrase" type="button" class="button" dir="auto" :lang="replyLanguage"
               @mousedown.prevent @click="addQuickReply(phrase, $event)">{{ phrase }}</button>
             <button type="button" class="button edit-phrases" @click="editQuickReplies">{{ t('editQuickReplies') }}</button>
@@ -324,6 +327,9 @@
             <details v-if="!phone" class="quick-replies">
               <summary class="button"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7Z"/></svg>{{ t('quickReplyMenu') }}</summary>
               <div class="quick-reply-list" :lang="replyLanguage">
+                <select v-model="place" class="place" :lang="locale" :aria-label="t('placeLabel')">
+                  <option v-for="choice in PLACES" :key="choice" :value="choice">{{ t('placeNames')[choice] }}</option>
+                </select>
                 <button v-for="phrase in quickReplies" :key="phrase" type="button" class="button" dir="auto"
                   @click="addQuickReply(phrase, $event)">{{ phrase }}</button>
                 <button type="button" class="button edit-phrases" :lang="locale"
@@ -601,7 +607,7 @@
 
     <dialog ref="quickRepliesDialog" aria-labelledby="quick-replies-title">
       <form class="dialog-body" @submit.prevent="savePhrases">
-        <h2 id="quick-replies-title">{{ t('editQuickReplies') }} · {{ t(replyLanguage) }}</h2>
+        <h2 id="quick-replies-title">{{ t('editQuickReplies') }} · {{ t('placeNames')[place] }} · {{ t(replyLanguage) }}</h2>
         <div v-for="phrase in phraseRows" :key="phrase.id" class="phrase-row field">
           <input :id="'phrase-' + phrase.id" type="text" v-model="phrase.text" dir="auto" :lang="replyLanguage"
             :maxlength="QUICK_REPLY_LENGTH" :aria-label="t('quickReplyText')">
