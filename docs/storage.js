@@ -45,9 +45,9 @@ function parseRecovery(raw) {
   return copy.turns.length || copy.draft ? copy : null;
 }
 
-export function saveRecovery(turns, draft, revision) {
+export function saveRecovery(turns, draft, revision, details = {}) {
   const key = RECOVERY_PREFIX + revision;
-  localStorage.setItem(key, JSON.stringify({ version: 2, savedAt: Date.now(), turns, draft }));
+  localStorage.setItem(key, JSON.stringify({ ...details, version: 2, savedAt: Date.now(), turns, draft }));
   return key;
 }
 

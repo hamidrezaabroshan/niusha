@@ -6,6 +6,7 @@ import { browserRecognitionProfile } from './browser-recognition-profile.js';
 import { useCaptions } from './captions.js';
 import { useConversation } from './conversation.js';
 import { useGeminiKey } from './gemini-key.js';
+import { useHistory } from './history.js';
 import { useKeyboard } from './keyboard.js';
 import { ONBOARDING_STEPS, useOnboarding } from './onboarding.js';
 import { indicatorState, usePhoneLayout } from './phone-layout.js';
@@ -104,6 +105,11 @@ createApp({
     const saveDialog = ref(null);
     const recoveryDialog = ref(null);
     const newConversationDialog = ref(null);
+    const historyDialog = ref(null);
+    const keepHistory = ref(settings.keepHistory === true);
+    // Set when the open conversation could not be kept, so the next press clears it anyway.
+    const keepFailed = ref(false);
+    let clearing = false;
     // The reply removed by Clear reply, kept until the next edit so it can be put back.
     const clearedReply = ref('');
     const installedVoices = shallowRef([]);
@@ -167,13 +173,22 @@ createApp({
       turns, editTurn, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
       newTurnsBelow, transcriptResized, scrollTranscript, transcriptScrolled, showNewestTurns,
       addTurn, clearTurns, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
-      openSave, exportConversation,
+      openSave, saveTurns, exportConversation, currentConversation,
     } = useConversation({
       t, transcriptLog, saveDialog, recoveryDialog,
       beforeRestore() {
         stopConversation();
       },
+      kept: () => keepHistory.value,
+      onSaved: () => void keepConversation(),
     });
+    const {
+      conversations, historyQuery, historyMatches, openedConversation, confirmingDelete, historyError,
+      keepConversation, keepRecovered, openHistory, viewConversation, deleteConversations, forgetCurrent,
+    } = useHistory({ enabled: keepHistory, current: currentConversation, dialog: historyDialog });
+    const conversationDate = ({ startedAt }) => new Date(startedAt).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' });
+    const saveEarlier = conversation => openSave(conversation.turns,
+      new Date(conversation.startedAt).toLocaleDateString(locale.value, { dateStyle: 'medium' }));
     const {
       listening, listeningError, listeningNotice, hasBrowserLog, includeBrowserLogText, browserLogStatus, interim, detected,
       inputActivity, clearActivity, stopListening, exportBrowserLog, toggleListening,
@@ -258,8 +273,16 @@ createApp({
       }
     }
 
-    function startNewConversation() {
+    async function startNewConversation() {
+      if (clearing) return;
       stopConversation();
+      if (!keepFailed.value) {
+        clearing = true;
+        keepFailed.value = !await keepConversation();
+        clearing = false;
+        // The dialog now explains the problem. Closing it while saving also cancels.
+        if (keepFailed.value || !newConversationDialog.value.open) return;
+      }
       cancelSimplification();
       simplifiedCaptions.clear();
       changeDraft('', false);
@@ -360,7 +383,7 @@ createApp({
         saveSettings({
           locale: locale.value, theme: theme.value, mode: mode.value, spoken: spoken.value, manualSpoken: lastManualLanguage,
           replyLanguage: replyLanguage.value, keyboardVisible: keyboardVisible.value, faceToFace: faceToFace.value, captionSize: captionSize.value,
-          vibrate: vibrateEnabled.value,
+          vibrate: vibrateEnabled.value, keepHistory: keepHistory.value,
           voices: { ...voiceChoices }, speechRate: speechRate.value,
           androidContinuous: androidContinuous.value, onboarded: onboarded.value,
           quickReplies: { ...customReplies }, place: place.value,
@@ -475,6 +498,16 @@ createApp({
     });
     watch(replyMode, stopLiveSpeech, { flush: 'sync' });
     watch([speechRate, place], savePreferences);
+    watch(openedConversation, () => { saveStatus.value = ''; });
+    watch(keepHistory, enabled => {
+      savePreferences();
+      // Ask the browser not to remove the conversations when space runs low.
+      if (enabled) void navigator.storage?.persist?.().catch(() => {});
+      else void forgetCurrent();
+      if (!turns.value.length) return;
+      markChanged();
+      autoSave();
+    });
     watch([locale, theme, mode, spoken, androidContinuous, replyLanguage, keyboardVisible, faceToFace, captionSize, simplifyEnabled, correctEnabled], savePreferences);
     watch(voiceChoices, savePreferences, { deep: true });
     watch(customReplies, savePreferences, { deep: true });
@@ -498,6 +531,7 @@ createApp({
         afterRefresh = sessionStorage.getItem(RESTORE_AFTER_REFRESH) === '1';
         sessionStorage.removeItem(RESTORE_AFTER_REFRESH);
       } catch {}
+      keepRecovered();
       offerRecovery(afterRefresh);
       // An earlier conversation comes first. Someone who has one does not need the introduction now.
       if (!onboarded.value && !afterRefresh && !recoveryDialog.value.open) openOnboarding();
@@ -538,7 +572,9 @@ createApp({
       keyBusy, keyStatus, simplify, correct, simplifiedCaptions, chooseMode, enableGemini,
       readNow, stopCurrentReply, input, compositionEnd, compositionStart,
       pressKey, cancelSimplification, cancelCorrection, simplifyCaption, correctReply, applySuggestion,
-      resolveRecovery, openSave, exportConversation, updateKey,
+      resolveRecovery, openSave, saveTurns, exportConversation, updateKey,
+      historyDialog, keepHistory, keepFailed, conversations, historyQuery, historyMatches, openedConversation, confirmingDelete, historyError,
+      openHistory, viewConversation, deleteConversations, conversationDate, saveEarlier,
       newConversationDialog, startNewConversation, saveBeforeClearing, clearedReply, clearReply, undoClearReply,
     };
   },

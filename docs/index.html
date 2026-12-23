@@ -359,14 +359,17 @@
       <div v-if="phone" class="phone-notices">
         <p v-if="['autosave_error', 'recovery_error'].includes(recoveryStatus)" class="notice error" role="alert">{{ t(recoveryStatus) }}</p>
         <p v-if="saveStatus && saveStatus !== 'save_error'" class="save-message" role="status">{{ t(saveStatus) }}</p>
+        <p v-if="historyError === 'history_error'" class="notice error" role="alert">{{ t(historyError) }}</p>
         <p v-if="settingsError" class="notice error" role="status">{{ t(settingsError) }}</p>
       </div>
       <footer v-else class="conversation-footer">
         <button type="button" class="button plain" :disabled="!turns.length" @click="openSave()"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4ZM8 4v6h8V4m-8 16v-6h8v6"/></svg>{{ t('save') }}</button>
         <button type="button" class="button plain" :disabled="!turns.length && !draft && !interim"
           @click="newConversationDialog.showModal()">{{ t('newConversation') }}</button>
+        <button type="button" class="button plain" @click="openHistory"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 3"/></svg>{{ t('history') }}</button>
         <p class="quiet" role="status">{{ t(recoveryStatus) }}</p>
         <p v-if="saveStatus && saveStatus !== 'save_error'" class="save-message" role="status">{{ t(saveStatus) }}</p>
+        <p v-if="historyError === 'history_error'" class="notice error" role="alert">{{ t(historyError) }}</p>
         <p v-if="settingsError" class="notice error" role="status">{{ t(settingsError) }}</p>
         <div class="offline-info">
           <span class="quiet" role="status" :class="{ 'error-text': shellStatus === 'shellUnavailable' }">{{ t(shellStatus) }}</span>
@@ -465,6 +468,7 @@
         <div class="menu-group">
           <button type="button" class="menu-item" :disabled="!turns.length" @click="fromMenu(openSave)"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4ZM8 4v6h8V4m-8 16v-6h8v6"/></svg>{{ t('save') }}</button>
           <button type="button" class="menu-item" :disabled="!turns.length && !draft && !interim" @click="fromMenu(() => newConversationDialog.showModal())"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>{{ t('newConversation') }}</button>
+          <button type="button" class="menu-item" @click="fromMenu(openHistory)"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 3"/></svg>{{ t('history') }}</button>
         </div>
         <div class="menu-group">
           <button type="button" class="menu-item" :lang="locale === 'fa' ? 'en' : 'fa'" @click="locale = locale === 'fa' ? 'en' : 'fa'"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20"/></svg>{{ locale === 'fa' ? 'English' : 'فارسی' }}</button>
@@ -645,8 +649,8 @@
         <label class="field"><span>{{ t('exportScope') }}</span>
           <select v-model="exportScope" :disabled="saving">
             <option value="all">{{ t('exportBoth') }}</option>
-            <option value="caption" :disabled="!turns.some(turn => turn.side === 'caption')">{{ t('exportCaptions') }}</option>
-            <option value="reply" :disabled="!turns.some(turn => turn.side === 'reply')">{{ t('exportReplies') }}</option>
+            <option value="caption" :disabled="!saveTurns.some(turn => turn.side === 'caption')">{{ t('exportCaptions') }}</option>
+            <option value="reply" :disabled="!saveTurns.some(turn => turn.side === 'reply')">{{ t('exportReplies') }}</option>
           </select>
         </label>
         <p class="quiet">{{ t(canPickFile ? 'chooseHint' : 'downloadHint') }}</p>
@@ -658,15 +662,75 @@
       </form>
     </dialog>
 
-    <dialog ref="newConversationDialog" aria-labelledby="new-conversation-title">
+    <dialog ref="newConversationDialog" @close="keepFailed = false" aria-labelledby="new-conversation-title">
       <div class="dialog-body">
         <h2 id="new-conversation-title">{{ t('newConversation') }}</h2>
-        <p>{{ t('newConversationHelp') }}</p>
+        <p>{{ t(keepHistory && turns.length && !keepFailed ? 'newConversationKept' : 'newConversationHelp') }}</p>
+        <p v-if="keepFailed" class="notice error" role="alert">{{ t('history_error') }}</p>
         <div class="dialog-actions">
           <button v-if="turns.length" type="button" class="button primary" @click="saveBeforeClearing">{{ t('saveFirst') }}</button>
-          <button type="button" class="button stop-reading" @click="startNewConversation">{{ t('clearConversation') }}</button>
+          <button type="button" class="button stop-reading" @click="startNewConversation">{{ t(keepHistory && turns.length && !keepFailed ? 'keepAndStart' : 'clearConversation') }}</button>
           <button type="button" class="button plain" @click="newConversationDialog.close()">{{ t('cancel') }}</button>
         </div>
+      </div>
+    </dialog>
+
+    <dialog ref="historyDialog" class="history-dialog" aria-labelledby="history-title">
+      <div v-if="openedConversation" class="dialog-body">
+        <div class="dialog-title">
+          <h2 id="history-title" tabindex="-1">{{ conversationDate(openedConversation) }}</h2>
+          <button type="button" class="button compact" @click="viewConversation(null)">{{ t('back') }}</button>
+        </div>
+        <div class="history-turns" :class="'size-' + captionSize">
+          <div v-for="turn in openedConversation.turns" :key="turn.id" class="caption-entry" :class="{ 'is-reply': turn.side === 'reply' }">
+            <p class="turn-speaker">{{ t(turn.side === 'reply' ? 'you' : 'otherSide') }}</p>
+            <p class="caption-text" dir="auto">{{ turn.text }}</p>
+          </div>
+        </div>
+        <p v-if="historyError" class="notice error" role="alert">{{ t(historyError) }}</p>
+        <p v-if="saveStatus && saveStatus !== 'save_error'" class="save-message" role="status">{{ t(saveStatus) }}</p>
+        <p v-if="confirmingDelete" role="alert">{{ t('deleteConversationHelp') }}</p>
+        <div class="dialog-actions">
+          <template v-if="confirmingDelete">
+            <button type="button" class="button stop-reading" @click="deleteConversations([openedConversation.id])">{{ t('deleteForever') }}</button>
+            <button type="button" class="button plain" @click="confirmingDelete = ''">{{ t('cancel') }}</button>
+          </template>
+          <template v-else>
+            <button type="button" class="button primary" @click="saveEarlier(openedConversation)">{{ t('saveAsFile') }}</button>
+            <button type="button" class="button plain" @click="confirmingDelete = openedConversation.id">{{ t('deleteConversation') }}</button>
+          </template>
+        </div>
+      </div>
+      <div v-else class="dialog-body">
+        <div class="dialog-title">
+          <h2 id="history-title" tabindex="-1">{{ t('history') }}</h2>
+          <button type="button" class="button compact" @click="historyDialog.close()">{{ t('close') }}</button>
+        </div>
+        <label class="check-row"><input type="checkbox" v-model="keepHistory" aria-describedby="keep-history-hint">{{ t('keepHistory') }}</label>
+        <p id="keep-history-hint" class="quiet">{{ t('keepHistoryHint') }}</p>
+        <p v-if="historyError" class="notice error" role="alert">{{ t(historyError) }}</p>
+        <template v-if="conversations.length">
+          <label class="field"><span>{{ t('searchHistory') }}</span>
+            <input type="search" v-model="historyQuery" dir="auto" autocomplete="off">
+          </label>
+          <ul v-if="historyMatches.length" class="menu-group history-list">
+            <li v-for="match in historyMatches" :key="match.conversation.id">
+              <button type="button" class="menu-item" @click="viewConversation(match.conversation)">
+                <span><strong>{{ conversationDate(match.conversation) }}</strong><small dir="auto">{{ match.preview }}</small></span>
+              </button>
+            </li>
+          </ul>
+          <p class="quiet" role="status">{{ historyMatches.length ? '' : t('historyNoMatch') }}</p>
+          <p v-if="confirmingDelete" role="alert">{{ t('deleteAllHelp') }}</p>
+          <div class="dialog-actions">
+            <template v-if="confirmingDelete">
+              <button type="button" class="button stop-reading" @click="deleteConversations(conversations.map(({ id }) => id))">{{ t('deleteForever') }}</button>
+              <button type="button" class="button plain" @click="confirmingDelete = ''">{{ t('cancel') }}</button>
+            </template>
+            <button v-else type="button" class="button plain" @click="confirmingDelete = 'all'">{{ t('deleteAll') }}</button>
+          </div>
+        </template>
+        <p v-else-if="keepHistory && !historyError" class="quiet">{{ t('historyEmpty') }}</p>
       </div>
     </dialog>
 

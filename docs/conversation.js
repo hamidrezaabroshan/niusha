@@ -2,8 +2,10 @@
 import { AUTOSAVE_INTERVAL } from './config.js';
 import { listRecoveries, removeRecovery, saveRecovery } from './storage.js';
 
-const { computed, nextTick, ref } = globalThis.Vue;
+const { computed, nextTick, ref, shallowRef } = globalThis.Vue;
 const TAB_RECOVERY_KEY = 'coda:tab-recovery';
+
+const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export function downloadFile(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -20,7 +22,8 @@ export function downloadFile(blob, name) {
 }
 
 // beforeRestore stops listening and live speech before a recovery copy replaces the conversation.
-export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, beforeRestore }) {
+// kept tells whether earlier conversations stay on this device. onSaved runs after each recovery copy.
+export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, beforeRestore, kept = () => false, onSaved = () => {} }) {
   const turns = ref([]);
   const newTurnsBelow = ref(false);
   const draft = ref('');
@@ -28,15 +31,20 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
   const saveStatus = ref('');
   const fileName = ref('');
   const exportScope = ref('all');
+  // An earlier conversation being saved as a file, or null for the open one.
+  const savedTurns = shallowRef(null);
+  const saveTurns = computed(() => savedTurns.value ?? turns.value);
   const exportTurns = computed(() => exportScope.value === 'all'
-    ? turns.value : turns.value.filter(turn => turn.side === exportScope.value));
+    ? saveTurns.value : saveTurns.value.filter(turn => turn.side === exportScope.value));
   const canExport = computed(() => exportTurns.value.length > 0);
   const saving = ref(false);
   const canPickFile = typeof globalThis.showSaveFilePicker === 'function';
   const recoveryOptions = ref([]);
   const selectedRecovery = ref('');
   // A new document gets its own writer even when a browser duplicates sessionStorage.
-  const recoveryId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const recoveryId = newId();
+  let conversationId = newId();
+  let startedAt = 0;
   let nextTurn = 1;
   let recoveryCopies = [];
   let restoredCopy;
@@ -90,6 +98,7 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
   function addTurn(side, text, id = nextTurn++) {
     if (!text.trim()) return;
     const turn = { id, side, text: text.trim() };
+    if (!turns.value.length) startedAt = Date.now();
     const index = turns.value.findIndex(existing => existing.id > id);
     if (index === -1) turns.value.push(turn);
     else turns.value.splice(index, 0, turn);
@@ -100,6 +109,7 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
   // Turn ids keep counting, so late results for old turns cannot match a new one.
   function clearTurns() {
     turns.value = [];
+    conversationId = newId();
     saveStatus.value = '';
     recoveryDirty = true;
     autoSave();
@@ -128,7 +138,9 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
     if (recoveryCopies.length || !recoveryDirty) return true;
     let key;
     try {
-      key = saveRecovery(turns.value, draft.value, `${recoveryId}:${++recoveryRevision}`);
+      key = saveRecovery(turns.value, draft.value, `${recoveryId}:${++recoveryRevision}`, {
+        conversationId, startedAt, kept: kept(),
+      });
     } catch {
       recoveryStatus.value = 'autosave_error';
       return false;
@@ -144,6 +156,7 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
     }
     savedCopy = { key };
     restoredCopy = undefined;
+    onSaved();
     return true;
   }
 
@@ -169,6 +182,8 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
       turns.value = recoveryCopy.turns;
       nextTurn = turns.value.reduce((largest, turn) => Math.max(largest, turn.id + 1), 1);
       draft.value = recoveryCopy.draft;
+      conversationId = recoveryCopy.conversationId ?? newId();
+      startedAt = recoveryCopy.startedAt ?? recoveryCopy.savedAt ?? Date.now();
       restoredCopy = recoveryCopy;
       recoveryDirty = true;
       if (autoSave()) recoveryStatus.value = 'restored';
@@ -203,8 +218,11 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
     clearInterval(autosaveTimer);
   }
 
-  function openSave() {
-    fileName.value = t('defaultFile');
+  const currentConversation = () => ({ id: conversationId, startedAt, turns: turns.value });
+
+  function openSave(earlier = null, date = '') {
+    savedTurns.value = earlier;
+    fileName.value = date ? `${t('defaultFile')} ${date}` : t('defaultFile');
     exportScope.value = 'all';
     saveStatus.value = '';
     saveDialog.value.showModal();
@@ -249,6 +267,6 @@ export function useConversation({ t, transcriptLog, saveDialog, recoveryDialog, 
     turns, editTurn, draft, recoveryStatus, recoveryOptions, selectedRecovery, saveStatus, fileName, exportScope, saving, canPickFile, canExport,
     newTurnsBelow, transcriptResized, scrollTranscript, transcriptScrolled, showNewestTurns,
     addTurn, clearTurns, reserveTurn, markChanged, autoSave, readyForUpdate, resolveRecovery, offerRecovery, startAutosave, stopAutosave,
-    openSave, exportConversation,
+    openSave, saveTurns, exportConversation, currentConversation,
   };
 }
